@@ -9,7 +9,10 @@ import ReactFlow, {
   useReactFlow
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { electivasCatalogo, categoriasElectivas, electivaPorId, CREDITOS_ELECTIVAS_REQ } from './data/electivas.js';
+import {
+  listaMaterias, correlativasBase, TOTAL_CREDITOS_CARRERA,
+  electivasCatalogo, categoriasElectivas, electivaPorId, CREDITOS_ELECTIVAS_REQ,
+} from './data/plan.js';
 
 const PASO_X = 400;        // separacion entre cuatrimestres
 const ANCHO_CARD = 280;    // ancho de una card de materia
@@ -45,7 +48,6 @@ function ZonaIntercambio({ data }) {
 const nodeTypes = { zonaAno: ZonaAno, zonaIntercambio: ZonaIntercambio };
 
 const cuatrimestreColores = ['#ff4d4d', '#ff944d', '#33cc33', '#00c9c9ff', '#9966ff', '#ff3399', '#00cccc', '#ff0055', '#00ffa2', '#ffffff'];
-const TOTAL_CREDITOS_CARRERA = 221;
 
 // --- DEFINICIÓN DE RAMAS ---
 const RAMAS = {
@@ -60,95 +62,6 @@ const RAMAS = {
   ELECTIVA: { nombre: 'Electivas', color: '#d38901' }
 };
 
-// --- LISTA DE MATERIAS (Con Rama y Evaluación) ---
-const listaMaterias = [
-  { id: '12.67', cuat: 1, nombre: 'Química General',                          cred: 6, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '71.58', cuat: 1, nombre: 'Informática General',                      cred: 3, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: true } },
-  { id: '92.01', cuat: 1, nombre: 'Análisis Matemático I',                    cred: 6, esencial: true, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '93.18', cuat: 1, nombre: 'Álgebra Lineal',                           cred: 6, esencial: true, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '94.33', cuat: 1, nombre: 'Tecnología y Sociedad',                    cred: 3, rama: 'BASICAS', ev: { p: 0, tp: 10, f: false, pro: false } },
-  { id: '16.55', cuat: 2, nombre: 'Biología',                                 cred: 3, rama: 'BASICAS', ev: { p: 1, tp: 6, f: true, pro: false } },
-  { id: '31.08', cuat: 2, nombre: 'Sistemas de Representación',               cred: 3, rama: 'BASICAS', ev: { p: 2, tp: 4, f: true, pro: false } },
-  { id: '67.04', cuat: 2, nombre: 'Introducción a la Temática Social',        cred: 3, rama: 'AMBIENTAL', ev: { p: 0, tp: 1, f: true, pro: false } },
-  { id: '71.90', cuat: 2, nombre: 'Certificaciones Tecnológicas',             cred: 0, rama: 'BASICAS', ev: { p: 0, tp: 0, f: true, pro: false } },
-  { id: '92.02', cuat: 2, nombre: 'Análisis Matemático II',                   cred: 6, esencial: true, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '93.41', cuat: 2, nombre: 'Física I',                                 cred: 6, esencial: true, rama: 'BASICAS', ev: { p: 1, tp: 4, f: true, pro: false } },
-  { id: '67.02', cuat: 3, nombre: 'Estática',                                 cred: 6, esencial: true, rama: 'ESTRUCTURAL', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '92.03', cuat: 3, nombre: 'Análisis Matemático III',                  cred: 6, esencial: true, rama: 'BASICAS', ev: { p: 2, tp: 0, f: true, pro: false } },
-  { id: '93.24', cuat: 3, nombre: 'Probabilidad y Estadística',               cred: 6, rama: 'BASICAS', ev: { p: 1, tp: 3, f: true, pro: false } },
-  { id: '93.42', cuat: 3, nombre: 'Física II',                                cred: 6, rama: 'BASICAS', ev: { p: 1, tp: 4, f: true, pro: false } },
-  { id: '94.51', cuat: 3, nombre: 'Inglés I',                                 cred: 0, rama: 'BASICAS', ev: { p: 0, tp: 0, f: true, pro: true } },
-  { id: '31.22', cuat: 4, nombre: 'Mecánica de Fluidos',                      cred: 6, esencial: true, rama: 'HIDRAULICO', ev: { p: 2, tp: 3, f: true, pro: false } },
-  { id: '67.01', cuat: 4, nombre: 'Tecnología de Materiales',                 cred: 3, rama: 'VIAS', ev: { p: 0, tp: 10, f: true, pro: false } },
-  { id: '67.03', cuat: 4, nombre: 'Resistencia de Materiales',                cred: 6, esencial: true, rama: 'ESTRUCTURAL', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '93.43', cuat: 4, nombre: 'Física III',                               cred: 6, rama: 'BASICAS', ev: { p: 1, tp: 4, f: true, pro: false } },
-  { id: '11.15', cuat: 5, nombre: 'Organización Industrial',                  cred: 3, rama: 'GESTION', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '67.05', cuat: 5, nombre: 'Tecnología del Hormigón',                  cred: 3, rama: 'ESTRUCTURAL', ev: { p: 1, tp: 2, f: true, pro: true } },
-  { id: '67.06', cuat: 5, nombre: 'Construcciones',                           cred: 6, esencial: true, rama: 'GESTION', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '67.08', cuat: 5, nombre: 'Análisis Estructural',                     cred: 4, rama: 'ESTRUCTURAL', ev: { p: 2, tp: 1, f: true, pro: false } },
-  { id: '93.07', cuat: 5, nombre: 'Métodos Numéricos',                        cred: 3, rama: 'BASICAS', ev: { p: 2, tp: 1, f: false, pro: true } },
-  { id: '94.43', cuat: 5, nombre: 'Metodología del Diseño',                   cred: 3, reqCred: 72, rama: 'GESTION', ev: { p: 0, tp: 2, f: false, pro: true } },
-  { id: '46.21', cuat: 6, nombre: 'Geología I',                               cred: 3, rama: 'VIAS', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '67.07', cuat: 6, nombre: 'Geotopografía',                            cred: 6, rama: 'VIAS', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '67.09', cuat: 6, nombre: 'Instalaciones',                            cred: 6, rama: 'GESTION', ev: { p: 2, tp: 3, f: true, pro: false } },
-  { id: '67.10', cuat: 6, nombre: 'Hormigón I',                               cred: 4, esencial: true, rama: 'ESTRUCTURAL', ev: { p: 2, tp: 4, f: true, pro: false } },
-  { id: '94.44', cuat: 6, nombre: 'Proyecto Interdisciplinario',              cred: 3, rama: 'GESTION', ev: { p: 0, tp: 1, f: false, pro: true } },
-  { id: '94.52', cuat: 6, nombre: 'Inglés II',                                cred: 0, rama: 'BASICAS', ev: { p: 1, tp: 0, f: false, pro: true } },
-  { id: '61.27', cuat: 7, nombre: 'Análisis de Coyuntura Economica',          cred: 3, rama: 'GESTION', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '61.31', cuat: 7, nombre: 'Derecho para Ingenieros',                  cred: 3, rama: 'GESTION', ev: { p: 2, tp: 0, f: true, pro: true } },
-  { id: '67.11', cuat: 7, nombre: 'Evaluacion de Impacto Ambiental y Social', cred: 2, rama: 'AMBIENTAL', ev: { p: 0, tp: 2, f: false, pro: true } },
-  { id: '67.12', cuat: 7, nombre: 'Geotecnia',                                cred: 6, esencial: true, rama: 'VIAS', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '67.13', cuat: 7, nombre: 'Hidrología y Obras Hidraulicas',           cred: 4, rama: 'HIDRAULICO', ev: { p: 1, tp: 2, f: true, pro: true } },
-  { id: '67.14', cuat: 8, nombre: 'Hormigón II',                              cred: 4, rama: 'ESTRUCTURAL', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '67.15', cuat: 8, nombre: 'Planeamiento Territorial',                 cred: 3, rama: 'VIAS', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '67.16', cuat: 8, nombre: 'Vías de Comunicación',                     cred: 6, rama: 'VIAS', ev: { p: 2, tp: 2, f: true, pro: false } },
-  { id: '67.17', cuat: 8, nombre: 'Higiene y Seguridad en Obras',             cred: 3, rama: 'GESTION', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '17.20', cuat: 9, nombre: 'Agua y Efluentes Líquidos',                cred: 3, rama: 'HIDRAULICO', ev: { p: 1, tp: 2, f: true, pro: true } },
-  { id: '67.18', cuat: 9, nombre: 'Proyecto Final',                           cred: 6, esencial: true, reqCred: 144, rama: 'GESTION', ev: { p: 0, tp: 1, f: false, pro: false } },
-  { id: '67.19', cuat: 9, nombre: 'Cimentaciones',                            cred: 4, rama: 'VIAS', ev: { p: 2, tp: 1, f: true, pro: false } },
-  { id: '67.20', cuat: 9, nombre: 'Estructuras Metálicas',                    cred: 4, rama: 'ESTRUCTURAL', ev: { p: 1, tp: 2, f: true, pro: false } },
-  { id: '67.21', cuat: 9, nombre: 'Organización y Conducción de Obras',       cred: 3, rama: 'GESTION', ev: { p: 1, tp: 1, f: true, pro: false } },
-  { id: '67.22', cuat: 9, nombre: 'Auditorías Ambientales',                   cred: 3, rama: 'AMBIENTAL', ev: { p: 1, tp: 1, f: true, pro: true } },
-  { id: '94.65', cuat: 10, nombre: 'PPS',                                     cred: 0, reqCred: 144, rama: 'GESTION', ev: { p: 0, tp: 1, f: false, pro: false } },
-  { id: 'ELEC', cuat: 10, nombre: 'Electivas',                                cred: 0, rama: 'ELECTIVA', esHub: true }
-];
-
-const correlativasBase = [
-  { source: '92.01', target: '92.02' }, { source: '93.18', target: '92.02' },
-  { source: '92.01', target: '93.41' },
-  { source: '93.18', target: '67.02' }, { source: '93.41', target: '67.02' },
-  { source: '92.01', target: '92.03' }, { source: '93.18', target: '92.03' },
-  { source: '92.02', target: '93.24' },
-  { source: '92.02', target: '93.42' },
-  { source: '92.03', target: '31.22' }, { source: '93.41', target: '31.22' },
-  { source: '93.41', target: '67.01' }, { source: '12.67', target: '67.01' },
-  { source: '67.02', target: '67.03' },
-  { source: '92.03', target: '93.43' }, { source: '93.41', target: '93.43' },
-  { source: '67.01', target: '67.05' }, { source: '93.24', target: '67.05' },
-  { source: '67.01', target: '67.06' },
-  { source: '67.03', target: '67.08' },
-  { source: '71.58', target: '93.07' }, { source: '92.03', target: '93.07' },
-  { source: '93.42', target: '46.21' },
-  { source: '93.18', target: '67.07' }, { source: '93.42', target: '67.07' }, { source: '93.24', target: '67.07' },
-  { source: '67.06', target: '67.09' },
-  { source: '67.03', target: '67.10' }, { source: '67.06', target: '67.10' }, { source: '67.05', target: '67.10' },
-  { source: '94.43', target: '94.44' },
-  { source: '94.51', target: '94.52' },
-  { source: '93.24', target: '61.27' },
-  { source: '94.33', target: '61.31' },
-  { source: '16.55', target: '67.11' }, { source: '12.67', target: '67.11' }, { source: '67.06', target: '67.11' },
-  { source: '31.22', target: '67.12' }, { source: '67.03', target: '67.12' }, { source: '67.07', target: '67.12' },
-  { source: '31.22', target: '67.13' }, { source: '67.03', target: '67.13' }, { source: '67.07', target: '67.13' },
-  { source: '67.10', target: '67.14' }, { source: '93.07', target: '67.14' }, { source: '67.08', target: '67.14' },
-  { source: '67.11', target: '67.15' }, { source: '61.31', target: '67.15' }, { source: '67.07', target: '67.15' },
-  { source: '67.12', target: '67.16' }, { source: '67.13', target: '67.16' }, { source: '67.05', target: '67.16' }, { source: '67.06', target: '67.16' },
-  { source: '67.06', target: '67.17' },
-  { source: '67.12', target: '17.20' }, { source: '67.13', target: '17.20' }, { source: '67.09', target: '17.20' },
-  { source: '67.10', target: '67.19' }, { source: '67.08', target: '67.19' }, { source: '67.12', target: '67.19' }, { source: '67.13', target: '67.19' },
-  { source: '67.10', target: '67.20' }, { source: '67.08', target: '67.20' },
-  { source: '67.06', target: '67.21' }, { source: '67.12', target: '67.21' }, { source: '67.09', target: '67.21' }, { source: '67.10', target: '67.21' }, { source: '11.15', target: '67.21' },
-  { source: '67.11', target: '67.22' },
-].map(c => ({ ...c, id: `e-${c.source}-${c.target}` }));
 
 const findRecursiveAncestors = (nodeId, edges, results = new Set()) => {
   edges.forEach(edge => {
