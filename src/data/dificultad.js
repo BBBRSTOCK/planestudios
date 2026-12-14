@@ -30,7 +30,7 @@ export const dificultadBase = {
   '31.22': [4, 4], // Mecánica de Fluidos
   '67.01': [2, 2], // Tecnología de materiales
   '67.03': [4, 4], // Resistencia de Materiales
-  '93.43': [4, 4], // Física III
+  '93.43': [5, 5], // Física III
   '11.15': [2, 2], // Organización Industrial
   '67.05': [2, 3], // Tecnología del Hormigón
   '67.06': [3, 3], // Construcciones

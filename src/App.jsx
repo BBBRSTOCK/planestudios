@@ -60,6 +60,9 @@ function ZonaIntercambio({ data }) {
   );
 }
 
+// Peso del esfuerzo según la dificultad promedio de la materia (1 a 5): crece más que lineal
+const pesoDificultad = (d) => 0.35 + 0.65 * Math.pow(d / 3, 1.5) + 0.0;
+
 const NIVELES_CARGA = [
   { texto: 'Baja', color: '#2e7d4f' },
   { texto: 'Media', color: '#c9a227' },
@@ -76,9 +79,9 @@ function ZonaCuat({ data }) {
       {nivel ? (
         <>
           <span className="zona-cuat-dif" style={{ background: nivel.color }}>
-            {nivel.texto} · {data.carga.indice}
+            {nivel.texto} · {data.carga.indice} pts
           </span>
-          <span className="zona-cuat-m">{data.carga.cred} cr · {data.carga.cantidad} mat.</span>
+          <span className="zona-cuat-m">{data.carga.hechas === data.carga.cantidad ? '✓ ' : ''}{data.carga.cred} cr · {data.carga.cantidad} mat.</span>
         </>
       ) : (
         <span className="zona-cuat-m">{data.ocupado ? '✓ todo aprobado' : 'vacío'}</span>
@@ -357,27 +360,27 @@ function MapaCivil() {
     return [...encontrados].sort((a, b) => a - b);
   }, [nodes]);
 
-  // Dificultad de cada cuatrimestre según las materias que tengan puestas ahora
+  // Carga de cada cuatrimestre: es GRUPAL, la suma del esfuerzo de todas sus materias
+  // (aprobadas o no). Una materia difícil pesa más que una fácil (peso creciente) y
+  // muchas fáciles juntas también suman: 24 créditos de dificultad media = 24 puntos.
   const cargas = useMemo(() => {
     const columnas = {};
     nodes.forEach(nd => {
-      if (nd.data?.esHub || nd.data?.esPersonal || aprobadas[nd.id]) return;
+      if (nd.data?.esHub || nd.data?.esPersonal) return;
       const col = Math.round(nd.position.x / PASO_X);
       (columnas[col] ||= []).push(nd.data);
     });
     const resultado = {};
     Object.entries(columnas).forEach(([col, lista]) => {
-      const cred = lista.reduce((a, m) => a + m.cred, 0);
-      const dif = (m) => {
+      const cred = lista.reduce((acc, m) => acc + m.cred, 0);
+      const puntos = lista.reduce((acc, m) => {
         const [c, a] = difOv[m.id] || dificultadBase[m.id] || DIFICULTAD_POR_DEFECTO;
-        return (c + a) / 2;
-      };
-      const peso = cred || lista.length;
-      const prom = lista.reduce((acc, m) => acc + dif(m) * (cred ? m.cred : 1), 0) / peso;
-      // más créditos en el mismo cuatrimestre pesan más (24 créditos = neutro)
-      const indice = prom * (0.75 + 0.25 * Math.min(cred, 36) / 24);
-      const nivel = indice < 2.4 ? 0 : indice < 3.1 ? 1 : indice < 3.7 ? 2 : 3;
-      resultado[col] = { indice: indice.toFixed(1), nivel, cred, cantidad: lista.length };
+        // Las de 0 créditos (Inglés, Certificaciones) igual llevan tiempo: mínimo 1.5
+        return acc + Math.max(m.cred, 1.5) * pesoDificultad((c + a) / 2);
+      }, 0);
+      const nivel = puntos < 14 ? 0 : puntos < 22 ? 1 : puntos < 30 ? 2 : 3;
+      const hechas = lista.filter(m => aprobadas[m.id]).length;
+      resultado[col] = { indice: Math.round(puntos), nivel, cred, cantidad: lista.length, hechas };
     });
     return resultado;
   }, [nodes, aprobadas, difOv]);
@@ -529,11 +532,20 @@ function MapaCivil() {
       return f;
     };
     const abajo = memo(sale, {}), arriba = memo(entra, {});
+    // Se marca UNA sola cadena (la más larga; si hay empate, la de más créditos)
+    const cred = (id) => materiasActivas.find(m => m.id === id)?.cred || 0;
     let max = 0;
-    const largo = {};
-    pendientes.forEach(id => { largo[id] = abajo(id) + arriba(id) - 1; max = Math.max(max, largo[id]); });
+    pendientes.forEach(id => { max = Math.max(max, abajo(id) + arriba(id) - 1); });
     const ids = new Set();
-    if (max >= 2) pendientes.forEach(id => { if (largo[id] === max) ids.add(id); });
+    if (max >= 2) {
+      const inicios = [...pendientes].filter(id => arriba(id) === 1 && abajo(id) === max).sort((x, y) => cred(y) - cred(x));
+      let actual = inicios[0];
+      while (actual) {
+        ids.add(actual);
+        const sig = (sale[actual] || []).filter(t => abajo(t) === abajo(actual) - 1).sort((x, y) => cred(y) - cred(x));
+        actual = sig[0];
+      }
+    }
     return { ids, largo: max };
   }, [materiasActivas, correlativasVisibles, aprobadas]);
 
@@ -623,14 +635,21 @@ function MapaCivil() {
           box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
         }
 
-        .filtros-top { 
-          position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 50; 
-          display: flex; gap: 8px; background: rgba(20,20,20,0.9); padding: 10px; border-radius: 50px; border: 1px solid #333; 
-        }
-        .filter-btn { border: none; padding: 6px 14px; border-radius: 20px; color: #fff; cursor: pointer; font-size: 11px; font-weight: 800; opacity: 0.4; transition: 0.2s; text-transform: uppercase; }
+        .barra-top { position: absolute; top: 14px; left: 14px; right: 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; pointer-events: none; }
+        .barra-top > * { pointer-events: auto; }
+        .barra-grupo { display: flex; gap: 8px; }
+        .tb { background: rgba(20,20,20,.92); color: #ddd; border: 1px solid #333; padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s; }
+        .tb:hover { background: #222; border-color: #555; color: #fff; }
+        .tb.dorado { color: #f0b429; border-color: #5a4310; }
+        .tb.dorado:hover { border-color: #d38901; }
+        .tb.celeste { color: #38bdf8; border-color: #17435a; }
+        .tb.celeste:hover { border-color: #38bdf8; }
+        .tb-n { background: #d38901; color: #000; border-radius: 10px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
+        .filtros-top { display: flex; gap: 6px; background: rgba(20,20,20,.92); padding: 6px; border-radius: 12px; border: 1px solid #2a2a2a; }
+        @media (max-width: 1250px) { .filtros-top { order: 3; width: 100%; justify-content: center; overflow-x: auto; } }
+        .filter-btn { border: none; padding: 6px 12px; border-radius: 8px; color: #fff; cursor: pointer; font-size: 11px; font-weight: 800; opacity: 0.4; transition: 0.2s; text-transform: uppercase; }
         .filter-btn.active { opacity: 1; transform: scale(1.05); }
 
-        .btn-panel-open { background: #222; color: #fff; border: 1px solid #444; padding: 10px 20px; border-radius: 8px; cursor: pointer; position: absolute; top: 20px; left: 20px; z-index: 10; font-weight: 700; }
         .disp-item { background: #1a1a1a; padding: 12px; border-radius: 8px; margin-bottom: 8px; border-left: 4px solid #d38901; font-size: 14px; }
         
         /* --- FONDO: bandas de año y zona de intercambio --- */
@@ -715,8 +734,6 @@ function MapaCivil() {
         .modal-fondo { position: absolute; inset: 0; z-index: 1500; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; }
         .modal { background: #0d0d0d; border: 1px solid #333; border-radius: 16px; padding: 26px; width: 420px; max-width: 92vw; max-height: 90vh; overflow-y: auto; color: #fff; box-sizing: border-box; }
         .modal h2 { margin: 0 0 6px; font-size: 20px; }
-        .btn-personal-open { background: #151515; color: #38bdf8; border: 1px solid #38bdf8; padding: 10px 16px; border-radius: 8px; cursor: pointer; position: absolute; top: 20px; z-index: 60; font-weight: 800; transition: left .35s ease-out; }
-        .btn-gestion-open { background: #1a1a1a; color: #fff; border: 1px solid #444; padding: 10px 18px; border-radius: 8px; cursor: pointer; position: absolute; top: 20px; right: 20px; z-index: 60; font-weight: 800; }
         .materia-card.personal { cursor: grab; }
 
         /* La atribucion de React Flow queda a la vista ahora que el canvas
@@ -773,21 +790,7 @@ function MapaCivil() {
         .elec-del:hover { background: #2a1010; color: #ff6b6b; border-color: #833; }
         .elec-vacio { color: #444; font-size: 13px; text-align: center; padding: 30px 0; }
 
-        .btn-elec-open {
-          background: #d38901; color: #000; border: none; padding: 10px 20px; border-radius: 8px;
-          cursor: pointer; position: absolute; top: 20px; left: ${isOpen ? '20px' : '175px'}; z-index: 60; font-weight: 800;
-          transition: left .35s ease-out;
-        }
-        .btn-personal-open { left: 20px; top: 72px; }
       `}</style>
-
-      {/* FILTROS POR RAMA */}
-      <div className="filtros-top">
-        <button className={`filter-btn ${!ramaFiltro ? 'active' : ''}`} onClick={() => setRamaFiltro(null)} style={{background: '#444'}}>Todas</button>
-        {Object.entries(RAMAS).filter(([, rama]) => !rama.oculta).map(([key, rama]) => (
-          <button key={key} className={`filter-btn ${ramaFiltro === key ? 'active' : ''}`} onClick={() => setRamaFiltro(key)} style={{background: rama.color}}>{rama.nombre}</button>
-        ))}
-      </div>
 
       {/* PANEL IZQUIERDO (PROGRESO) */}
       <div className="side-panel">
@@ -863,7 +866,7 @@ function MapaCivil() {
           </div>
           <p>
             {cadenaCritica.ids.size
-              ? `La secuencia de correlativas más larga que te falta tiene ${cadenaCritica.largo} materias: no podés terminar en menos de ${cadenaCritica.largo} cuatrimestres. Las ${cadenaCritica.ids.size} materias de esa cadena van con recuadro violeta: demorarlas alarga la carrera.`
+              ? `La secuencia de correlativas más larga que te falta tiene ${cadenaCritica.largo} materias: no podés terminar en menos de ${cadenaCritica.largo} cuatrimestres. Esa cadena va con recuadro violeta: demorarlas alarga la carrera.`
               : 'No te quedan materias encadenadas pendientes.'}
           </p>
         </div>
@@ -874,7 +877,7 @@ function MapaCivil() {
             <span style={{ color: '#ff4444' }}>■</span> recuadro rojo: rendila ya, habilita el cuatrimestre siguiente.<br />
             <span style={{ color: COLOR_CADENA }}>■</span> violeta: cadena crítica.<br />
             <span style={{ color: '#ffb020' }}>■</span> ⚠ orden: la tenés antes de su correlativa.<br />
-            Encabezado C#: dificultad del cuatrimestre según lo que le pusiste.
+            Encabezado C#: carga total del cuatrimestre (suma de todas sus materias, hechas o no).
           </p>
         </div>
       </div>
@@ -1043,17 +1046,27 @@ function MapaCivil() {
         )}
       </div>
 
-      {!isOpen && <button className="btn-panel-open" onClick={() => setIsOpen(true)}>☰ PROGRESO</button>}
-      {!showElectivas && (
-        <button className="btn-elec-open" onClick={() => { setShowElectivas(true); setSelectedNode(null); }}>
-          ★ ELECTIVAS {stats.cantidad > 0 && `(${stats.cantidad})`}
-        </button>
-      )}
-
-      <button className="btn-personal-open" onClick={() => setFormPersonal({ nombre: '', tipo: 'Trabajo', color: TIPOS_PERSONAL.Trabajo, estilo: 'relleno', cuat: 1, nota: '' })}>
-        + PERSONAL
-      </button>
-      <button className="btn-gestion-open" onClick={() => setShowGestion(true)}>📋 GESTIÓN</button>
+      {/* BARRA SUPERIOR: accesos a la izquierda, filtros al centro, gestion a la derecha */}
+      <div className="barra-top">
+        <div className="barra-grupo">
+          <button className="tb" onClick={() => setIsOpen(true)}>☰ Progreso</button>
+          <button className="tb dorado" onClick={() => { setShowElectivas(true); setSelectedNode(null); }}>
+            ★ Electivas{stats.cantidad > 0 && <span className="tb-n">{stats.cantidad}</span>}
+          </button>
+          <button className="tb celeste" onClick={() => setFormPersonal({ nombre: '', tipo: 'Trabajo', color: TIPOS_PERSONAL.Trabajo, estilo: 'relleno', cuat: 1, nota: '' })}>
+            + Personal
+          </button>
+        </div>
+        <div className="filtros-top">
+          <button className={`filter-btn ${!ramaFiltro ? 'active' : ''}`} onClick={() => setRamaFiltro(null)} style={{background: '#444'}}>Todas</button>
+          {Object.entries(RAMAS).filter(([, rama]) => !rama.oculta).map(([key, rama]) => (
+            <button key={key} className={`filter-btn ${ramaFiltro === key ? 'active' : ''}`} onClick={() => setRamaFiltro(key)} style={{background: rama.color}}>{rama.nombre}</button>
+          ))}
+        </div>
+        <div className="barra-grupo">
+          <button className="tb" onClick={() => setShowGestion(true)}>Gestión</button>
+        </div>
+      </div>
 
       {formPersonal && (
         <div className="modal-fondo" onClick={() => setFormPersonal(null)}>
