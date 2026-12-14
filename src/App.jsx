@@ -153,7 +153,7 @@ function MapaCivil() {
   // En pantallas táctiles las tarjetas no se arrastran salvo que se active el modo mover;
   // así el dedo sobre una tarjeta desplaza el mapa en vez de moverla sin querer.
   const esTactil = useMemo(() => window.matchMedia('(pointer: coarse)').matches, []);
-  const [moverTarjetas, setMoverTarjetas] = useState(!esTactil);
+  const moverTarjetas = !esTactil;
 
   const onNodeDoubleClick = useCallback((event, node) => {
     if (String(node.id).startsWith('__')) return;
@@ -343,6 +343,38 @@ function MapaCivil() {
     currentPos[node.id] = node.position;
     localStorage.setItem('pos-v21', JSON.stringify(currentPos));
   }, []);
+
+  // Celular: mover la tarjeta seleccionada con botones (una columna / un lugar)
+  const moverSeleccion = useCallback((dx, dy) => {
+    setNodes(nds => {
+      const n = nds.find(x => x.id === hoverNode);
+      if (!n) return nds;
+      const colActual = Math.round(n.position.x / PASO_X);
+      let nx = n.position.x, ny = n.position.y;
+      let swapId = null, swapY = null;
+      if (dx) {
+        const col = Math.min(CUATS + 2, Math.max(1, colActual + dx));
+        if (col === colActual) return nds;
+        nx = col * PASO_X;
+        const enDestino = nds.filter(x => !x.data?.esHub && Math.round(x.position.x / PASO_X) === col);
+        ny = enDestino.reduce((m, x) => Math.max(m, x.position.y + 180), 0);
+      } else {
+        const col = colActual;
+        const ordenados = nds.filter(x => Math.round(x.position.x / PASO_X) === col).sort((a, b) => a.position.y - b.position.y);
+        const i = ordenados.findIndex(x => x.id === n.id);
+        const otro = ordenados[i + dy];
+        if (otro) { ny = otro.position.y; swapId = otro.id; swapY = n.position.y; }
+        else if (dy < 0) return nds;
+        else ny = n.position.y + 180;
+      }
+      const pos = JSON.parse(localStorage.getItem('pos-v21') || '{}');
+      pos[n.id] = { x: nx, y: ny };
+      if (swapId) pos[swapId] = { x: n.position.x, y: swapY };
+      localStorage.setItem('pos-v21', JSON.stringify(pos));
+      return nds.map(x => x.id === n.id ? { ...x, position: { x: nx, y: ny } }
+        : x.id === swapId ? { ...x, position: { x: x.position.x, y: swapY } } : x);
+    });
+  }, [hoverNode]);
 
   // Alto que tiene que cubrir el fondo: hasta la card mas baja de todo el mapa
   const altoMapa = useMemo(() => {
@@ -729,7 +761,15 @@ function MapaCivil() {
           box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
         }
 
-                .tb.activo { background: #f59e0b; color: #000; border-color: #f59e0b; }
+        .barra-sel { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; background: #111; border: 1px solid #333; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+        .bs-info { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; }
+        .bs-info b { font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .bs-info span { font-size: 11px; color: #888; }
+        .bs-mover { display: flex; gap: 4px; flex: 1; }
+        .bs-mover button { flex: 1; }
+        .bs-info span { font-size: 11px; color: #888; }
+        .barra-sel button { background: #1c1c1c; color: #ddd; border: 1px solid #333; border-radius: 8px; min-width: 38px; height: 38px; font-size: 14px; cursor: pointer; }
+        .barra-sel .bs-det { background: #f59e0b; color: #000; border-color: #f59e0b; font-weight: 700; font-size: 12px; padding: 0 10px; }
         .barra-top { position: absolute; top: 0; left: 0; right: 0; height: 56px; padding: 0 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0a0a0a; border-bottom: 1px solid #1c1c1c; }
         .main-container .react-flow { top: 56px !important; height: calc(100% - 56px) !important; }
         .barra-grupo { display: flex; gap: 8px; }
@@ -1192,10 +1232,6 @@ function MapaCivil() {
           {Object.entries(RAMAS).filter(([, r]) => !r.oculta).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}
         </select>
         <div className="barra-grupo">
-          {esTactil && (
-            <button className={`tb ${moverTarjetas ? 'activo' : ''}`} onClick={() => setMoverTarjetas(m => !m)}
-              aria-label="Mover tarjetas" title={moverTarjetas ? 'Mover tarjetas: activado (tocá para volver a desplazar el mapa)' : 'Mover tarjetas'}>✥<span className="tb-t"> Mover</span></button>
-          )}
           <button className="tb" onClick={() => setShowGestion(true)} aria-label="Gestión" title="Gestión">▤<span className="tb-t"> Gestión</span></button>
         </div>
       </div>
@@ -1316,6 +1352,24 @@ function MapaCivil() {
         />
       )}
 
+      {esTactil && hoverNode && (() => {
+        const m = materiasActivas.find(x => x.id === hoverNode);
+        if (!m) return null;
+        return (
+          <div className="barra-sel" role="toolbar" aria-label="Acciones de la materia">
+            <div className="bs-info"><b>{m.nombre}</b><span>{m.id} · {m.cred} cr</span></div>
+            <div className="bs-mover">
+              <button onClick={() => moverSeleccion(-1, 0)} aria-label="Mover al cuatrimestre anterior">◀</button>
+              <button onClick={() => moverSeleccion(0, -1)} aria-label="Subir">▲</button>
+              <button onClick={() => moverSeleccion(0, 1)} aria-label="Bajar">▼</button>
+              <button onClick={() => moverSeleccion(1, 0)} aria-label="Mover al cuatrimestre siguiente">▶</button>
+            </div>
+            <button className="bs-det" onClick={() => { setSelectedNode(hoverNode); setHoverNode(null); }}>Detalle</button>
+            <button className="bs-x" onClick={() => setHoverNode(null)} aria-label="Deseleccionar">✕</button>
+          </div>
+        );
+      })()}
+
       <ReactFlow
         nodeTypes={nodeTypes}
         minZoom={zoomMinimo}
@@ -1410,8 +1464,8 @@ function MapaCivil() {
         onNodeClick={(e, n) => {
           if (String(n.id).startsWith('__')) return;
           if (n.data?.esHub) { setShowElectivas(true); setSelectedNode(null); return; }
-          // Sin mouse no hay hover: el 1er toque resalta las correlativas, el 2do abre el detalle
-          if (esTactil && hoverNode !== n.id) { setHoverNode(n.id); return; }
+          // Sin mouse no hay hover: el toque selecciona (resalta correlativas y muestra la barra de acciones)
+          if (esTactil) { setHoverNode(n.id); return; }
           setSelectedNode(n.id);
         }}
         onNodeDoubleClick={onNodeDoubleClick}        
