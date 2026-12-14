@@ -149,7 +149,7 @@ function MapaCivil() {
   const [showGestion, setShowGestion] = useState(false);
   const [difOv, setDifOv] = useState({});                // dificultades corregidas en Gestión
   const [verCadena, setVerCadena] = useState(true);
-  const { fitView } = useReactFlow();
+  const { setViewport } = useReactFlow();
 
   const onNodeDoubleClick = useCallback((event, node) => {
     if (String(node.id).startsWith('__')) return;
@@ -292,8 +292,13 @@ function MapaCivil() {
     setPersonales(JSON.parse(localStorage.getItem('personal-v1') || '[]'));
     setVerCadena(JSON.parse(localStorage.getItem('cadena-v1') || 'true'));
     setDifOv(JSON.parse(localStorage.getItem('dif-v1') || '{}'));
-    setTimeout(() => fitView({ padding: 0.15 }), 400);
-  }, [fitView]);
+    // Vista inicial legible: arranca en el cuatrimestre 1 con unos 5 cuatrimestres a la vista
+    // (el botón de encuadre del mapa sigue mostrando todo).
+    setTimeout(() => {
+      const zoom = Math.max(0.4, Math.min(0.85, window.innerWidth / (5.6 * 400)));
+      setViewport({ x: -(400 - 70) * zoom, y: 115 * zoom + 24, zoom });
+    }, 600);
+  }, [setViewport]);
 
   // Sincroniza los nodos cuando cambian las materias activas, respetando posiciones
   useEffect(() => {
@@ -494,6 +499,8 @@ function MapaCivil() {
   // todavia no se desbloquea: hay que rendirlas antes de cualquier otra cosa.
   const urgentes = useMemo(() => {
     const mapa = new Set();
+    // solo se marcan las que ya se pueden cursar: el resto no se puede accionar todavía
+    const disponibles = new Set(materiasDisponibles.map(m => m.id));
     const porId = new Map(nodes.map(n => [n.id, n]));
     correlativasVisibles.forEach(e => {
       if (aprobadas[e.source] || aprobadas[e.target]) return;
@@ -501,10 +508,10 @@ function MapaCivil() {
       if (!s || !t || s.data?.esHub || t.data?.esHub) return;
       // solo la correlativa del cuatrimestre inmediato siguiente
       if (Math.round(t.position.x / PASO_X) - Math.round(s.position.x / PASO_X) !== 1) return;
-      mapa.add(e.source);
+      if (disponibles.has(e.source)) mapa.add(e.source);
     });
     return mapa;
-  }, [nodes, correlativasVisibles, aprobadas]);
+  }, [nodes, correlativasVisibles, aprobadas, materiasDisponibles]);
 
   // Cadena crítica: la secuencia más larga de materias sin aprobar donde cada una
   // es correlativa de la siguiente. Marca el mínimo de cuatrimestres que faltan.
@@ -672,10 +679,10 @@ function MapaCivil() {
           box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
         }
 
-        .barra-top { position: absolute; top: 14px; left: 14px; right: 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; pointer-events: none; }
-        .barra-top > * { pointer-events: auto; }
+                .barra-top { position: absolute; top: 0; left: 0; right: 0; height: 56px; padding: 0 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0a0a0a; border-bottom: 1px solid #1c1c1c; }
+        .main-container .react-flow { top: 56px !important; height: calc(100% - 56px) !important; }
         .barra-grupo { display: flex; gap: 8px; }
-        .tb { background: rgba(20,20,20,.92); color: #ddd; border: 1px solid #333; padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s; }
+        .tb { white-space: nowrap; flex-shrink: 0; background: #141414; color: #ddd; border: 1px solid #333; padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s; }
         .tb:hover { background: #222; border-color: #555; color: #fff; }
         .tb.dorado { color: #f0b429; border-color: #5a4310; }
         .tb.dorado:hover { border-color: #d38901; }
@@ -684,9 +691,11 @@ function MapaCivil() {
         .tb.verde:hover { border-color: #4ade80; }
         .tb.celeste:hover { border-color: #38bdf8; }
         .tb-n { background: #d38901; color: #000; border-radius: 10px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
-        .filtros-top { display: flex; gap: 6px; background: rgba(20,20,20,.92); padding: 6px; border-radius: 12px; border: 1px solid #2a2a2a; }
-        @media (max-width: 1250px) { .filtros-top { order: 3; width: 100%; justify-content: center; overflow-x: auto; } }
-        .filter-btn { border: none; padding: 6px 12px; border-radius: 8px; color: #fff; cursor: pointer; font-size: 11px; font-weight: 800; opacity: 0.4; transition: 0.2s; text-transform: uppercase; }
+                .filtros-top { display: flex; gap: 6px; background: #121212; padding: 5px; border-radius: 12px; border: 1px solid #222; }
+        .filtro-select { display: none; background: #121212; color: #ddd; border: 1px solid #2a2a2a; border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 700; font-family: inherit; outline: none; }
+        @media (max-width: 1500px) { .filtros-top { display: none; } .filtro-select { display: block; } }
+        @media (max-width: 900px) { .tb { padding: 9px 11px; } .barra-grupo { gap: 5px; } }
+        .filter-btn { white-space: nowrap; border: none; padding: 6px 12px; border-radius: 8px; color: #fff; cursor: pointer; font-size: 11px; font-weight: 800; opacity: 0.4; transition: 0.2s; text-transform: uppercase; }
         .filter-btn.active { opacity: 1; transform: scale(1.05); }
 
         .disp-item { background: #1a1a1a; padding: 12px; border-radius: 8px; margin-bottom: 8px; border-left: 4px solid #d38901; font-size: 14px; }
@@ -1118,6 +1127,10 @@ function MapaCivil() {
             <button key={key} className={`filter-btn ${ramaFiltro === key ? 'active' : ''}`} onClick={() => setRamaFiltro(key)} style={{background: rama.color}}>{rama.nombre}</button>
           ))}
         </div>
+        <select className="filtro-select" value={ramaFiltro || ''} onChange={e => setRamaFiltro(e.target.value || null)}>
+          <option value="">Todas las ramas</option>
+          {Object.entries(RAMAS).filter(([, r]) => !r.oculta).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}
+        </select>
         <div className="barra-grupo">
           <button className="tb" onClick={() => setShowGestion(true)}>Gestión</button>
         </div>
@@ -1241,6 +1254,7 @@ function MapaCivil() {
 
       <ReactFlow
         nodeTypes={nodeTypes}
+        minZoom={0.2}
         translateExtent={[[PASO_X - 60, -Infinity], [Infinity, Infinity]]}
         nodes={[...nodosFondo, ...nodes.map(n => {
           const isTarget = hoverNode && correlativasVisibles.some(e => e.source === hoverNode && e.target === n.id);
@@ -1335,7 +1349,6 @@ function MapaCivil() {
         onNodeDoubleClick={onNodeDoubleClick}        
         onNodeMouseEnter={(_, n) => { if (!String(n.id).startsWith('__')) setHoverNode(n.id); }}
         onNodeMouseLeave={() => setHoverNode(null)}
-        fitView
       >
         <Background color="#111" variant="dots" />
         <Controls />
