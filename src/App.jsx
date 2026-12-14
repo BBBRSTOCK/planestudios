@@ -89,7 +89,8 @@ function ZonaCuat({ data }) {
 // Definido afuera del componente: si se recrea en cada render, React Flow avisa.
 const nodeTypes = { zonaAno: ZonaAno, zonaIntercambio: ZonaIntercambio, zonaCuat: ZonaCuat };
 
-const cuatrimestreColores = ['#ff4d4d', '#ff944d', '#33cc33', '#00c9c9ff', '#9966ff', '#ff3399', '#00cccc', '#ff0055', '#00ffa2', '#ffffff'];
+// Diez colores bien separados en el círculo cromático (sin rojo/rosa parecidos)
+const cuatrimestreColores = ['#ff4d4d', '#ff9f1c', '#ffe14d', '#84e03a', '#19d3a0', '#22d3ee', '#3b82f6', '#a78bfa', '#e879f9', '#f1f5f9'];
 
 // --- DEFINICIÓN DE RAMAS ---
 const RAMAS = {
