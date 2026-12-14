@@ -1157,7 +1157,7 @@ function MapaCivil() {
                   </div>
                 ))}
                 <div className="sug-pie">
-                  Se arma con ~24 créditos y como máximo 2 materias duras. No incluye las que ya tienen la cursada aprobada (solo falta el final).
+                  Se arma con ~24 créditos y como máximo 3 materias duras. No incluye las que ya tienen la cursada aprobada (solo falta el final).
                 </div>
                 <label className="etq">Colocar en el cuatrimestre</label>
                 <div className="fila-fecha">

@@ -20,7 +20,7 @@ export const nivelDePuntos = (p) => (p < 16 ? 0 : p < 26 ? 1 : p < 33 ? 2 : 3);
 // lista: [{ cred, dif }] con dif = promedio (contenidos + aprobar) / 2
 export const puntosDe = (lista) => {
   const base = lista.reduce((acc, m) => acc + Math.max(m.cred, 1.5) * pesoDificultad(m.dif), 0);
-  // a partir de la tercera materia dura el cuatrimestre se vuelve desparejo
+  // a partir de la cuarta materia dura el cuatrimestre se vuelve desparejo
   const duras = lista.filter(m => m.dif >= DIF_DURA).length;
-  return base + 2 * Math.max(0, duras - 2);
+  return base + 2 * Math.max(0, duras - 3);
 };

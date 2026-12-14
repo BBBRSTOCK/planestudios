@@ -9,7 +9,7 @@ import { CREDITOS_NORMALES, DIF_DURA, puntosDe, nivelDePuntos } from './carga.js
 // del plan, y después equilibra difícil/fácil sin pasarse de ~24 créditos.
 
 const TOPE_CREDITOS = 24;
-const MAX_DURAS = 2;
+const MAX_DURAS = 3;
 
 export function sugerirCuatrimestre({ disponibles, aristas, urgentes, cadena, minCred = 20, periodo = 1 }) {
   const sale = {};
