@@ -12,7 +12,22 @@ import 'reactflow/dist/style.css';
 import {
   listaMaterias, correlativasBase, TOTAL_CREDITOS_CARRERA,
   electivasCatalogo, categoriasElectivas, electivaPorId, CREDITOS_ELECTIVAS_REQ,
+  catalogoCompleto,
 } from './data/plan.js';
+import Gestion from './Gestion.jsx';
+import { dificultadBase, DIFICULTAD_POR_DEFECTO } from './data/dificultad.js';
+import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaLarga } from './vencimiento.js';
+
+// Estilos de las tarjetas personales (trabajo, proyectos externos, etc.)
+const TIPOS_PERSONAL = {
+  Trabajo: '#38bdf8',
+  'Proyecto externo': '#f472b6',
+  Voluntariado: '#a3e635',
+  Otro: '#fbbf24',
+};
+const COLORES_PERSONAL = ['#38bdf8', '#f472b6', '#a3e635', '#fbbf24', '#fb7185', '#2dd4bf', '#c084fc', '#ffffff'];
+const ESTILOS_PERSONAL = { relleno: 'Relleno', solido: 'Sólido', punteado: 'Punteado' };
+const COLOR_CADENA = '#a855f7';
 
 const PASO_X = 400;        // separacion entre cuatrimestres
 const ANCHO_CARD = 280;    // ancho de una card de materia
@@ -44,8 +59,35 @@ function ZonaIntercambio({ data }) {
   );
 }
 
+const NIVELES_CARGA = [
+  { texto: 'Baja', color: '#2e7d4f' },
+  { texto: 'Media', color: '#c9a227' },
+  { texto: 'Alta', color: '#d9731f' },
+  { texto: 'Muy alta', color: '#d23b3b' },
+];
+
+// Encabezado de cada cuatrimestre: número + dificultad según lo que tenga adentro
+function ZonaCuat({ data }) {
+  const nivel = data.carga ? NIVELES_CARGA[data.carga.nivel] : null;
+  return (
+    <div className="zona-cuat" style={{ width: data.w }}>
+      <span className="zona-cuat-n">C{data.cuat}</span>
+      {nivel ? (
+        <>
+          <span className="zona-cuat-dif" style={{ background: nivel.color }}>
+            {nivel.texto} · {data.carga.indice}
+          </span>
+          <span className="zona-cuat-m">{data.carga.cred} cr · {data.carga.cantidad} mat.</span>
+        </>
+      ) : (
+        <span className="zona-cuat-m">{data.ocupado ? '✓ todo aprobado' : 'vacío'}</span>
+      )}
+    </div>
+  );
+}
+
 // Definido afuera del componente: si se recrea en cada render, React Flow avisa.
-const nodeTypes = { zonaAno: ZonaAno, zonaIntercambio: ZonaIntercambio };
+const nodeTypes = { zonaAno: ZonaAno, zonaIntercambio: ZonaIntercambio, zonaCuat: ZonaCuat };
 
 const cuatrimestreColores = ['#ff4d4d', '#ff944d', '#33cc33', '#00c9c9ff', '#9966ff', '#ff3399', '#00cccc', '#ff0055', '#00ffa2', '#ffffff'];
 
@@ -59,7 +101,8 @@ const RAMAS = {
 
   HIDRAULICO: { nombre: 'Hidráulico', color: '#00d4ff' },
   AMBIENTAL: { nombre: 'Ambiental', color: '#33cc33' },
-  ELECTIVA: { nombre: 'Electivas', color: '#d38901' }
+  ELECTIVA: { nombre: 'Electivas', color: '#d38901' },
+  PERSONAL: { nombre: 'Personal', color: '#38bdf8', oculta: true },
 };
 
 
@@ -103,11 +146,18 @@ function MapaCivil() {
   const [electivas, setElectivas] = useState({});            // Nuevo: { id: { cuat, cred } }
   const [busqueda, setBusqueda] = useState('');
   const [intercambio, setIntercambio] = useState(null); // cuatrimestre marcado como intercambio
+  const [venc, setVenc] = useState({});                  // { id: { fecha, llamados } } cursadas aprobadas
+  const [personales, setPersonales] = useState([]);      // tarjetas propias (trabajo, proyectos...)
+  const [formPersonal, setFormPersonal] = useState(null); // formulario abierto (crear / editar)
+  const [showGestion, setShowGestion] = useState(false);
+  const [difOv, setDifOv] = useState({});                // dificultades corregidas en Gestión
+  const [verCadena, setVerCadena] = useState(true);
   const { fitView } = useReactFlow();
 
   const onNodeDoubleClick = useCallback((event, node) => {
     if (String(node.id).startsWith('__')) return;
     if (node.data?.esHub) { setShowElectivas(true); return; }
+    if (node.data?.esPersonal) return;
     setAprobadas(prev => {
       const nuevoEstado = { ...prev, [node.id]: !prev[node.id] };
       // Guardamos inmediatamente en el storage para no perder cambios
@@ -165,12 +215,58 @@ function MapaCivil() {
       return { ...base, cuat: cfg.cuat, rama: 'ELECTIVA', esElectiva: true };
     }).filter(Boolean);
 
-    return [...listaMaterias, ...elegidas].sort((a, b) =>
+    const propias = personales.map(p => ({
+      id: p.id, nombre: p.nombre, cuat: p.cuat, cred: 0, rama: 'PERSONAL', esPersonal: true,
+      color: p.color, estilo: p.estilo, tipo: p.tipo, nota: p.nota,
+    }));
+
+    return [...listaMaterias, ...elegidas, ...propias].sort((a, b) =>
       a.cuat !== b.cuat
         ? a.cuat - b.cuat
         : (a.esencial === b.esencial ? b.cred - a.cred : a.esencial ? -1 : 1)
     );
-  }, [electivas]);
+  }, [electivas, personales]);
+
+  // --- TARJETAS PERSONALES: crear / editar / borrar ---
+  const limpiarPosicion = (id) => {
+    const pos = JSON.parse(localStorage.getItem('pos-v21') || '{}');
+    delete pos[id];
+    localStorage.setItem('pos-v21', JSON.stringify(pos));
+  };
+
+  const guardarPersonal = useCallback((f) => {
+    const nombre = f.nombre.trim();
+    if (!nombre) return;
+    const existente = personales.find(p => p.id === f.id);
+    if (existente && existente.cuat !== f.cuat) {
+      limpiarPosicion(f.id);
+      setNodes(nds => nds.filter(nd => nd.id !== f.id));
+    }
+    const nueva = { ...f, nombre, id: f.id || `P-${Date.now()}` };
+    const next = existente ? personales.map(p => (p.id === f.id ? nueva : p)) : [...personales, nueva];
+    localStorage.setItem('personal-v1', JSON.stringify(next));
+    setPersonales(next);
+    setFormPersonal(null);
+  }, [personales]);
+
+  const borrarPersonal = useCallback((id) => {
+    limpiarPosicion(id);
+    const next = personales.filter(p => p.id !== id);
+    localStorage.setItem('personal-v1', JSON.stringify(next));
+    setPersonales(next);
+    setSelectedNode(null);
+    setFormPersonal(null);
+  }, [personales]);
+
+  // --- VENCIMIENTO DE LA CURSADA ---
+  const editarVenc = useCallback((id, campo, valor) => {
+    setVenc(prev => {
+      const next = { ...prev, [id]: { ...(prev[id] || {}), [campo]: valor } };
+      if (!next[id].fecha && !next[id].llamados) delete next[id];
+      localStorage.setItem('venc-v1', JSON.stringify(next));
+      return next;
+    });
+  }, []);
 
   // Correlativas del plan + las que aportan las electivas elegidas.
   // "todas" manda para calcular disponibilidad; "visibles" son las que se
@@ -195,6 +291,10 @@ function MapaCivil() {
     setAprobadas(JSON.parse(localStorage.getItem('prog-v21') || '{}'));
     setElectivas(JSON.parse(localStorage.getItem('elec-v1') || '{}'));
     setIntercambio(JSON.parse(localStorage.getItem('intercambio-v1') || 'null'));
+    setVenc(JSON.parse(localStorage.getItem('venc-v1') || '{}'));
+    setPersonales(JSON.parse(localStorage.getItem('personal-v1') || '[]'));
+    setVerCadena(JSON.parse(localStorage.getItem('cadena-v1') || 'true'));
+    setDifOv(JSON.parse(localStorage.getItem('dif-v1') || '{}'));
     setTimeout(() => fitView({ padding: 0.15 }), 400);
   }, [fitView]);
 
@@ -255,6 +355,31 @@ function MapaCivil() {
     return [...encontrados].sort((a, b) => a - b);
   }, [nodes]);
 
+  // Dificultad de cada cuatrimestre según las materias que tengan puestas ahora
+  const cargas = useMemo(() => {
+    const columnas = {};
+    nodes.forEach(nd => {
+      if (nd.data?.esHub || nd.data?.esPersonal || aprobadas[nd.id]) return;
+      const col = Math.round(nd.position.x / PASO_X);
+      (columnas[col] ||= []).push(nd.data);
+    });
+    const resultado = {};
+    Object.entries(columnas).forEach(([col, lista]) => {
+      const cred = lista.reduce((a, m) => a + m.cred, 0);
+      const dif = (m) => {
+        const [c, a] = difOv[m.id] || dificultadBase[m.id] || DIFICULTAD_POR_DEFECTO;
+        return (c + a) / 2;
+      };
+      const peso = cred || lista.length;
+      const prom = lista.reduce((acc, m) => acc + dif(m) * (cred ? m.cred : 1), 0) / peso;
+      // más créditos en el mismo cuatrimestre pesan más (24 créditos = neutro)
+      const indice = prom * (0.75 + 0.25 * Math.min(cred, 36) / 24);
+      const nivel = indice < 2.4 ? 0 : indice < 3.1 ? 1 : indice < 3.7 ? 2 : 3;
+      resultado[col] = { indice: indice.toFixed(1), nivel, cred, cantidad: lista.length };
+    });
+    return resultado;
+  }, [nodes, aprobadas, difOv]);
+
   const nodosFondo = useMemo(() => {
     const fondo = [];
 
@@ -299,6 +424,20 @@ function MapaCivil() {
       });
     });
 
+    // Encabezado de cada cuatrimestre (los 10 del plan + los extra)
+    const ocupadas = new Set(nodes.filter(nd => !nd.data?.esHub && !nd.data?.esPersonal).map(nd => Math.round(nd.position.x / PASO_X)));
+    [...Array.from({ length: CUATS }, (_, i) => i + 1), ...cuatsExtra].forEach(cuat => {
+      fondo.push({
+        id: `__cuat-${cuat}`,
+        type: 'zonaCuat',
+        draggable: false, selectable: false, zIndex: 3,
+        width: ANCHO_CARD, height: 34,
+        style: { pointerEvents: 'none' },
+        position: { x: cuat * PASO_X, y: -62 },
+        data: { w: ANCHO_CARD, cuat, carga: cargas[cuat], ocupado: ocupadas.has(cuat) },
+      });
+    });
+
     if (rangoIntercambio) {
       fondo.push({
         id: '__intercambio',
@@ -317,7 +456,7 @@ function MapaCivil() {
     }
 
     return fondo;
-  }, [altoMapa, intercambio, rangoIntercambio?.x0, materiasEnIntercambio.length, cuatsExtra]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [altoMapa, intercambio, rangoIntercambio?.x0, materiasEnIntercambio.length, cuatsExtra, cargas, nodes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cambiarIntercambio = useCallback((cuat) => {
     setIntercambio(cuat);
@@ -343,7 +482,7 @@ function MapaCivil() {
 
   const materiasDisponibles = useMemo(() => {
     return materiasActivas.filter(m => {
-      if (m.esHub || aprobadas[m.id]) return false;
+      if (m.esHub || m.esPersonal || aprobadas[m.id]) return false;
       const requeridas = correlativas.filter(e => e.target === m.id);
       const correlativasOK = requeridas.every(e => aprobadas[e.source]);
       const creditosOK = m.reqCred ? stats.creds >= m.reqCred : true;
@@ -360,11 +499,69 @@ function MapaCivil() {
       if (aprobadas[e.source] || aprobadas[e.target]) return;
       const s = porId.get(e.source), t = porId.get(e.target);
       if (!s || !t || s.data?.esHub || t.data?.esHub) return;
-      if (getDynamicColor(s, t) !== '#FF4444') return;
+      // solo la correlativa del cuatrimestre inmediato siguiente
+      if (Math.round(t.position.x / PASO_X) - Math.round(s.position.x / PASO_X) !== 1) return;
       mapa.add(e.source);
     });
     return mapa;
   }, [nodes, correlativasVisibles, aprobadas]);
+
+  // Cadena crítica: la secuencia más larga de materias sin aprobar donde cada una
+  // es correlativa de la siguiente. Marca el mínimo de cuatrimestres que faltan.
+  const cadenaCritica = useMemo(() => {
+    const pendientes = new Set(
+      materiasActivas.filter(m => !m.esHub && !m.esPersonal && !aprobadas[m.id]).map(m => m.id)
+    );
+    const aristas = correlativasVisibles.filter(e => pendientes.has(e.source) && pendientes.has(e.target));
+    const sale = {}, entra = {};
+    aristas.forEach(e => {
+      (sale[e.source] ||= []).push(e.target);
+      (entra[e.target] ||= []).push(e.source);
+    });
+    const memo = (mapa, cache) => {
+      const f = (id) => {
+        if (cache[id]) return cache[id];
+        cache[id] = 1 + Math.max(0, ...(mapa[id] || []).map(f));
+        return cache[id];
+      };
+      return f;
+    };
+    const abajo = memo(sale, {}), arriba = memo(entra, {});
+    let max = 0;
+    const largo = {};
+    pendientes.forEach(id => { largo[id] = abajo(id) + arriba(id) - 1; max = Math.max(max, largo[id]); });
+    const ids = new Set();
+    if (max >= 2) pendientes.forEach(id => { if (largo[id] === max) ids.add(id); });
+    return { ids, largo: max };
+  }, [materiasActivas, correlativasVisibles, aprobadas]);
+
+  // Materias puestas en un cuatrimestre anterior (o igual) al de una correlativa
+  // que todavía no aprobaste: así no se pueden cursar.
+  const ordenMal = useMemo(() => {
+    const mapa = new Map();
+    const porId = new Map(nodes.map(n => [n.id, n]));
+    correlativasVisibles.forEach(e => {
+      if (aprobadas[e.source] || aprobadas[e.target]) return;
+      const s = porId.get(e.source), t = porId.get(e.target);
+      if (!s || !t || s.data?.esHub || t.data?.esHub) return;
+      if (Math.round(s.position.x / PASO_X) < Math.round(t.position.x / PASO_X)) return;
+      if (!mapa.has(e.target)) mapa.set(e.target, []);
+      mapa.get(e.target).push(s.data.nombre);
+    });
+    return mapa;
+  }, [nodes, correlativasVisibles, aprobadas]);
+
+  const listaVencimientos = useMemo(() => {
+    return Object.keys(venc)
+      .filter(id => !aprobadas[id])
+      .map(id => {
+        const estado = estadoVenc(venc[id]);
+        const m = materiasActivas.find(x => x.id === id);
+        return estado && m ? { id, nombre: m.nombre, estado } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => (a.estado.agotada === b.estado.agotada ? a.estado.dias - b.estado.dias : a.estado.agotada ? -1 : 1));
+  }, [venc, aprobadas, materiasActivas]);
 
   const ancestors = useMemo(() => {
     if (!hoverNode) return new Set();
@@ -481,6 +678,34 @@ function MapaCivil() {
         .disp-titulo span { font-size: 12px; color: #888; text-transform: none; font-weight: 600; }
         .disp-vacio { color: #555; font-size: 13px; line-height: 1.5; }
 
+        /* encabezado de cada cuatrimestre */
+        .zona-cuat { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; pointer-events: none; white-space: nowrap; }
+        .zona-cuat-n { font-size: 20px; font-weight: 900; color: #aaa; }
+        .zona-cuat-dif { font-size: 11px; font-weight: 800; color: #fff; padding: 4px 10px; border-radius: 12px; }
+        .zona-cuat-m { font-size: 11px; color: #666; font-weight: 600; }
+
+        /* etiquetas sobre las cards */
+        .tag-abajo { position: absolute; bottom: -13px; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 8px; background: #111; border: 1px solid; white-space: nowrap; }
+        .tag-venc { right: 12px; }
+        .tag-orden { left: 12px; color: #ffb020; border-color: #ffb020; }
+        .bloque { background: #121212; border: 1px solid #222; border-radius: 12px; padding: 16px; margin-top: 28px; }
+        .bloque h3 { font-size: 14px; text-transform: uppercase; margin: 0 0 10px; font-weight: 800; }
+        .bloque p { font-size: 12px; color: #777; line-height: 1.5; margin: 8px 0 0; }
+        .btn-fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .chip { background: #161616; color: #888; border: 1px solid #2e2e2e; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+        .chip.on { background: #2a2a2a; color: #fff; border-color: #555; }
+        .campo { width: 100%; background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none; margin-top: 6px; font-family: inherit; }
+        .campo:focus { border-color: #d38901; }
+        .etq { display: block; margin-top: 16px; font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .swatch { width: 26px; height: 26px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
+        .swatch.on { border-color: #fff; }
+        .modal-fondo { position: absolute; inset: 0; z-index: 1500; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; }
+        .modal { background: #0d0d0d; border: 1px solid #333; border-radius: 16px; padding: 26px; width: 420px; max-width: 92vw; max-height: 90vh; overflow-y: auto; color: #fff; box-sizing: border-box; }
+        .modal h2 { margin: 0 0 6px; font-size: 20px; }
+        .btn-personal-open { background: #151515; color: #38bdf8; border: 1px solid #38bdf8; padding: 10px 16px; border-radius: 8px; cursor: pointer; position: absolute; top: 20px; z-index: 60; font-weight: 800; transition: left .35s ease-out; }
+        .btn-gestion-open { background: #1a1a1a; color: #fff; border: 1px solid #444; padding: 10px 18px; border-radius: 8px; cursor: pointer; position: absolute; top: 20px; right: 20px; z-index: 60; font-weight: 800; }
+        .materia-card.personal { cursor: grab; }
+
         /* La atribucion de React Flow queda a la vista ahora que el canvas
            encuadra exacto: la integramos al tema oscuro en vez de ocultarla. */
         .react-flow__attribution { background: rgba(0,0,0,0.55); padding: 2px 5px; }
@@ -540,12 +765,13 @@ function MapaCivil() {
           cursor: pointer; position: absolute; top: 20px; left: ${isOpen ? '20px' : '175px'}; z-index: 60; font-weight: 800;
           transition: left .35s ease-out;
         }
+        .btn-personal-open { left: 20px; top: 72px; }
       `}</style>
 
       {/* FILTROS POR RAMA */}
       <div className="filtros-top">
         <button className={`filter-btn ${!ramaFiltro ? 'active' : ''}`} onClick={() => setRamaFiltro(null)} style={{background: '#444'}}>Todas</button>
-        {Object.entries(RAMAS).map(([key, rama]) => (
+        {Object.entries(RAMAS).filter(([, rama]) => !rama.oculta).map(([key, rama]) => (
           <button key={key} className={`filter-btn ${ramaFiltro === key ? 'active' : ''}`} onClick={() => setRamaFiltro(key)} style={{background: rama.color}}>{rama.nombre}</button>
         ))}
       </div>
@@ -597,12 +823,66 @@ function MapaCivil() {
             </div>
           ))}
         </div>
+
+        {listaVencimientos.length > 0 && (
+          <div className="bloque">
+            <h3 style={{ color: '#ff944d' }}>⏳ Vencimientos</h3>
+            {listaVencimientos.map(v => (
+              <div key={v.id} className="disp-item" style={{ borderLeftColor: v.estado.color, cursor: 'pointer' }} onClick={() => setSelectedNode(v.id)}>
+                <div style={{ fontWeight: 700 }}>{v.nombre}</div>
+                <div style={{ fontSize: '11px', color: v.estado.color }}>
+                  {v.estado.agotada
+                    ? (v.estado.dias < 0 ? 'Cursada vencida: hay que recursar' : 'Sin llamados: hay que recursar')
+                    : `${v.estado.dias} días • vence el ${fechaLarga(venceEl(venc[v.id].fecha))}`}
+                  {' '}• {v.estado.llamados}/{MAX_LLAMADOS} llamados
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="bloque" style={{ borderColor: cadenaCritica.ids.size ? COLOR_CADENA : '#222' }}>
+          <h3 style={{ color: COLOR_CADENA }}>🔗 Cadena crítica</h3>
+          <div className="btn-fila">
+            <button className={`chip ${verCadena ? 'on' : ''}`} onClick={() => { setVerCadena(v => { localStorage.setItem('cadena-v1', JSON.stringify(!v)); return !v; }); }}>
+              {verCadena ? 'Mostrada en el mapa' : 'Oculta'}
+            </button>
+          </div>
+          <p>
+            {cadenaCritica.ids.size
+              ? `La secuencia de correlativas más larga que te falta tiene ${cadenaCritica.largo} materias: no podés terminar en menos de ${cadenaCritica.largo} cuatrimestres. Las ${cadenaCritica.ids.size} materias de esa cadena van con recuadro violeta: demorarlas alarga la carrera.`
+              : 'No te quedan materias encadenadas pendientes.'}
+          </p>
+        </div>
+
+        <div className="bloque" style={{ marginBottom: 20 }}>
+          <h3 style={{ color: '#aaa' }}>Cómo leer el mapa</h3>
+          <p style={{ marginTop: 0 }}>
+            <span style={{ color: '#ff4444' }}>■</span> recuadro rojo: rendila ya, habilita el cuatrimestre siguiente.<br />
+            <span style={{ color: COLOR_CADENA }}>■</span> violeta: cadena crítica.<br />
+            <span style={{ color: '#ffb020' }}>■</span> ⚠ orden: la tenés antes de su correlativa.<br />
+            Encabezado C#: dificultad del cuatrimestre según lo que le pusiste.
+          </p>
+        </div>
       </div>
 
       {/* PANEL DERECHO (DETALLES DE EVALUACIÓN) */}
       <div className="detail-panel">
         <button onClick={() => setSelectedNode(null)} style={{float:'right', background:'none', border:'none', color:'#666', fontSize:'20px', cursor:'pointer'}}>✕</button>
-        {selectedM ? (
+        {selectedM?.esPersonal ? (
+          <div>
+            <div style={{background: selectedM.color, color: '#000', padding: '4px 10px', borderRadius: '4px', fontSize: '10px', fontWeight: 900, display: 'inline-block'}}>{selectedM.tipo.toUpperCase()}</div>
+            <h2 style={{fontSize: '24px', margin: '15px 0', lineHeight: 1.1}}>{selectedM.nombre}</h2>
+            <div style={{color: '#555'}}>Cuatrimestre {selectedM.cuat} • no cuenta créditos</div>
+            {selectedM.nota && <p style={{color: '#999', fontSize: 14, lineHeight: 1.5, marginTop: 18, whiteSpace: 'pre-wrap'}}>{selectedM.nota}</p>}
+            <button className="chip" style={{width: '100%', marginTop: 30, padding: 14}}
+              onClick={() => setFormPersonal({ ...personales.find(p => p.id === selectedM.id) })}>EDITAR TARJETA</button>
+            <button onClick={() => borrarPersonal(selectedM.id)}
+              style={{width: '100%', marginTop: '10px', padding: '13px', borderRadius: '8px', background: 'none', color: '#a67', border: '1px solid #442', fontWeight: 700, cursor: 'pointer'}}>
+              ELIMINAR
+            </button>
+          </div>
+        ) : selectedM ? (
           <div>
             <div style={{background: RAMAS[selectedM.rama].color, padding: '4px 10px', borderRadius: '4px', fontSize: '10px', fontWeight: 900, display: 'inline-block'}}>{RAMAS[selectedM.rama].nombre}</div>
             <h2 style={{fontSize: '24px', margin: '15px 0', lineHeight: 1.1}}>{selectedM.nombre}</h2>
@@ -610,6 +890,35 @@ function MapaCivil() {
               {selectedM.id} • {selectedM.cred} Créditos
               {selectedM.esElectiva && <> • {selectedM.categoria}</>}
             </div>
+
+            {!selectedM.esHub && !aprobadas[selectedM.id] && (
+              <div className="bloque" style={{ marginTop: 22 }}>
+                <h3 style={{ color: '#ff944d' }}>⏳ Cursada y finales</h3>
+                <label className="etq" style={{ marginTop: 0 }}>Cursada aprobada el</label>
+                <input
+                  className="campo" type="date" value={venc[selectedM.id]?.fecha || ''}
+                  onChange={e => editarVenc(selectedM.id, 'fecha', e.target.value)}
+                />
+                <label className="etq">Llamados de final usados</label>
+                <div className="btn-fila" style={{ marginTop: 6 }}>
+                  {Array.from({ length: MAX_LLAMADOS + 1 }, (_, n) => (
+                    <button key={n} className={`chip ${(venc[selectedM.id]?.llamados || 0) === n ? 'on' : ''}`}
+                      onClick={() => editarVenc(selectedM.id, 'llamados', n)}>{n}</button>
+                  ))}
+                </div>
+                {(() => {
+                  const e = estadoVenc(venc[selectedM.id]);
+                  if (!e) return <p>Cargá la fecha en que aprobaste la cursada: la materia vence al año y tenés {MAX_LLAMADOS} llamados.</p>;
+                  return (
+                    <p style={{ color: e.color, fontWeight: 700 }}>
+                      {e.agotada
+                        ? (e.dias < 0 ? 'La cursada venció: hay que recursar.' : `Usaste los ${MAX_LLAMADOS} llamados: hay que recursar.`)
+                        : `Te quedan ${e.dias} días (vence el ${fechaLarga(venceEl(venc[selectedM.id].fecha))}) y ${MAX_LLAMADOS - e.llamados} llamado${MAX_LLAMADOS - e.llamados === 1 ? '' : 's'}.`}
+                    </p>
+                  );
+                })()}
+              </div>
+            )}
 
             <button
               onClick={() => {
@@ -720,6 +1029,78 @@ function MapaCivil() {
         </button>
       )}
 
+      <button className="btn-personal-open" onClick={() => setFormPersonal({ nombre: '', tipo: 'Trabajo', color: TIPOS_PERSONAL.Trabajo, estilo: 'relleno', cuat: 1, nota: '' })}>
+        + PERSONAL
+      </button>
+      <button className="btn-gestion-open" onClick={() => setShowGestion(true)}>📋 GESTIÓN</button>
+
+      {formPersonal && (
+        <div className="modal-fondo" onClick={() => setFormPersonal(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()}>
+            <h2>{formPersonal.id ? 'Editar tarjeta' : 'Nueva tarjeta personal'}</h2>
+            <div style={{ color: '#666', fontSize: 12 }}>Para trabajo, proyectos externos o lo que ocupe tu cuatrimestre. No suma créditos.</div>
+
+            <label className="etq">Nombre</label>
+            <input className="campo" autoFocus value={formPersonal.nombre} maxLength={40} placeholder="Ej: Trabajo part-time"
+              onChange={e => setFormPersonal(f => ({ ...f, nombre: e.target.value }))} />
+
+            <label className="etq">Tipo</label>
+            <div className="btn-fila" style={{ marginTop: 6 }}>
+              {Object.entries(TIPOS_PERSONAL).map(([t, c]) => (
+                <button key={t} className={`chip ${formPersonal.tipo === t ? 'on' : ''}`}
+                  onClick={() => setFormPersonal(f => ({ ...f, tipo: t, color: c }))}>{t}</button>
+              ))}
+            </div>
+
+            <label className="etq">Color</label>
+            <div className="btn-fila" style={{ marginTop: 8 }}>
+              {COLORES_PERSONAL.map(c => (
+                <button key={c} className={`swatch ${formPersonal.color === c ? 'on' : ''}`} style={{ background: c }}
+                  onClick={() => setFormPersonal(f => ({ ...f, color: c }))} />
+              ))}
+            </div>
+
+            <label className="etq">Estilo</label>
+            <div className="btn-fila" style={{ marginTop: 6 }}>
+              {Object.entries(ESTILOS_PERSONAL).map(([k, t]) => (
+                <button key={k} className={`chip ${formPersonal.estilo === k ? 'on' : ''}`}
+                  onClick={() => setFormPersonal(f => ({ ...f, estilo: k }))}>{t}</button>
+              ))}
+            </div>
+
+            <label className="etq">Cuatrimestre</label>
+            <select className="campo" value={formPersonal.cuat} onChange={e => setFormPersonal(f => ({ ...f, cuat: Number(e.target.value) }))}>
+              {Array.from({ length: CUATS }, (_, i) => i + 1).map(c => <option key={c} value={c}>Cuatrimestre {c}</option>)}
+            </select>
+
+            <label className="etq">Nota (opcional)</label>
+            <textarea className="campo" rows={3} value={formPersonal.nota} maxLength={200} placeholder="Horarios, fechas importantes…"
+              onChange={e => setFormPersonal(f => ({ ...f, nota: e.target.value }))} />
+
+            <div className="btn-fila" style={{ marginTop: 22 }}>
+              <button className="chip on" style={{ flex: 1, padding: 12, background: formPersonal.color, color: '#000', border: 'none' }}
+                onClick={() => guardarPersonal(formPersonal)}>{formPersonal.id ? 'GUARDAR' : 'CREAR TARJETA'}</button>
+              <button className="chip" style={{ padding: 12 }} onClick={() => setFormPersonal(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showGestion && (
+        <Gestion
+          filas={catalogoCompleto}
+          ramas={RAMAS}
+          aprobadas={aprobadas}
+          creditos={stats.creds}
+          electivasEnMapa={electivas}
+          venc={venc}
+          onClose={() => {
+            setDifOv(JSON.parse(localStorage.getItem('dif-v1') || '{}'));
+            setShowGestion(false);
+          }}
+        />
+      )}
+
       <ReactFlow
         nodeTypes={nodeTypes}
         translateExtent={[[PASO_X - 60, -Infinity], [Infinity, Infinity]]}
@@ -728,11 +1109,14 @@ function MapaCivil() {
           const isSource = ancestors.has(n.id);
           const isFaded = (ramaFiltro && ramaFiltro !== n.data.rama);
           
+          const esP = !!n.data.esPersonal;
           let borderColor = isFaded
             ? '#111'
-            : (ramaFiltro === n.data.rama || n.data.rama === 'ELECTIVA')
-              ? RAMAS[n.data.rama].color
-              : cuatrimestreColores[n.data.cuat - 1];
+            : esP
+              ? n.data.color
+              : (ramaFiltro === n.data.rama || n.data.rama === 'ELECTIVA')
+                ? RAMAS[n.data.rama].color
+                : cuatrimestreColores[n.data.cuat - 1];
           let boxShadow = (ramaFiltro === n.data.rama) ? `0 0 40px ${RAMAS[n.data.rama].color}` : "none";
           let hClass = "";
 
@@ -746,16 +1130,26 @@ function MapaCivil() {
             } else hClass = "fade";
           }
 
+          const enCadena = verCadena && !hoverNode && !ramaFiltro && cadenaCritica.ids.has(n.id);
+          if (enCadena) boxShadow = `0 0 0 4px ${COLOR_CADENA}`;
+
+          const estiloPersonal = esP ? {
+            ...(n.data.estilo === 'relleno' ? { background: `${n.data.color}26` } : {}),
+            ...(n.data.estilo === 'punteado' ? { borderStyle: 'dashed' } : {}),
+          } : {};
+          const estVenc = !aprobadas[n.id] ? estadoVenc(venc[n.id]) : null;
+          const avisoOrden = ordenMal.get(n.id);
+
           return {
             ...n,
             zIndex: 10,
-            className: `materia-card ${n.data.esHub ? 'hub' : ''} ${n.data.esElectiva ? 'electiva' : ''} ${aprobadas[n.id] ? 'aprobada' : ''} ${urgentes.has(n.id) && !hoverNode && !ramaFiltro ? 'urgente' : ''} ${hClass} ${isFaded ? 'fade' : ''} ${ramaFiltro === n.data.rama ? 'highlight' : ''}`,
+            className: `materia-card ${n.data.esHub ? 'hub' : ''} ${n.data.esElectiva ? 'electiva' : ''} ${esP ? 'personal' : ''} ${aprobadas[n.id] ? 'aprobada' : ''} ${urgentes.has(n.id) && !hoverNode && !ramaFiltro ? 'urgente' : ''} ${hClass} ${isFaded ? 'fade' : ''} ${ramaFiltro === n.data.rama ? 'highlight' : ''}`,
             style: {
-              ...n.style, boxShadow,
+              ...n.style, boxShadow, ...estiloPersonal,
               borderTopColor: borderColor,
               borderRightColor: borderColor,
               borderBottomColor: borderColor,
-              borderLeftColor: RAMAS[n.data.rama].color,
+              borderLeftColor: esP ? n.data.color : RAMAS[n.data.rama].color,
               borderLeftWidth: '8px',
               borderLeftStyle: 'solid',
             },
@@ -767,11 +1161,26 @@ function MapaCivil() {
                   {stats.cantidad === 0 ? 'Click para elegir' : `${stats.cantidad} elegida${stats.cantidad === 1 ? '' : 's'} • click para editar`}
                 </div>
               </>
+            ) : esP ? (
+              <>
+                <span className="cr-tag" style={{ color: n.data.color, borderColor: n.data.color }}>{n.data.tipo}</span>
+                <div className="materia-nombre">{n.data.nombre}</div>
+                {n.data.nota && <div style={{fontSize: '11px', opacity: 0.55, whiteSpace: 'pre-wrap'}}>{n.data.nota.length > 60 ? `${n.data.nota.slice(0, 60)}…` : n.data.nota}</div>}
+              </>
             ) : (
               <>
                 <span className="cr-tag">{n.data.cred} Créditos</span>
                 <div className="materia-nombre">{n.data.nombre}</div>
-                <div style={{fontSize: '11px', opacity: 0.5}}>C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}</div>              </>
+                <div style={{fontSize: '11px', opacity: 0.5}}>C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}</div>
+                {avisoOrden && (
+                  <span className="tag-abajo tag-orden" title={`Está antes de su correlativa: ${avisoOrden.join(', ')}`}>⚠ ANTES DE SU CORRELATIVA</span>
+                )}
+                {estVenc && (
+                  <span className="tag-abajo tag-venc" style={{ color: estVenc.color, borderColor: estVenc.color }}>
+                    ⏳ {textoCorto(estVenc)} · {estVenc.llamados}/{MAX_LLAMADOS}
+                  </span>
+                )}
+              </>
             )}
           };
         })]}

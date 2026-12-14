@@ -1,0 +1,32 @@
+// Una cursada aprobada vale un año y da 3 llamados de final.
+// Pasado el año, o agotados los 3 llamados, hay que recursar.
+
+export const MAX_LLAMADOS = 3;
+const MS_DIA = 86400000;
+
+export const venceEl = (fecha) => {
+  const d = new Date(`${fecha}T00:00:00`);
+  d.setFullYear(d.getFullYear() + 1);
+  return d;
+};
+
+export const diasRestantes = (fecha, hoy = new Date()) =>
+  Math.ceil((venceEl(fecha) - hoy) / MS_DIA);
+
+// Estado resumido de una cursada: días que quedan, llamados usados y semáforo.
+export const estadoVenc = (reg, hoy = new Date()) => {
+  if (!reg?.fecha) return null;
+  const llamados = reg.llamados || 0;
+  const dias = diasRestantes(reg.fecha, hoy);
+  const agotada = dias < 0 || llamados >= MAX_LLAMADOS;
+  const color = agotada ? '#ff4444' : dias <= 60 ? '#ff944d' : dias <= 150 ? '#FFD600' : '#33cc33';
+  return { dias, llamados, agotada, color };
+};
+
+export const textoCorto = (e) => {
+  if (e.agotada) return e.dias < 0 ? 'vencida' : 'sin llamados';
+  return e.dias <= 60 ? `${e.dias} d` : `${Math.round(e.dias / 30)} meses`;
+};
+
+export const fechaLarga = (d) =>
+  d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });

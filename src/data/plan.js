@@ -90,3 +90,34 @@ export const materiasSinClasificar = [
   ...listaMaterias.filter(m => m.nueva).map(m => m.id),
   ...electivasCatalogo.filter(e => e.nueva).map(e => e.id),
 ];
+
+// --- Catálogo completo (obligatorias + electivas) para la pantalla de Gestión ---
+const nombreOficial = Object.fromEntries(plan.materias.map(m => [m.id, m.name]));
+
+export const catalogoCompleto = [
+  ...listaMaterias.filter(m => !m.esHub).map(m => ({
+    id: m.id,
+    nombre: nombreOficial[m.id] || m.nombre,
+    cuat: m.cuat,
+    cred: m.cred,
+    rama: m.rama,
+    ev: m.ev,
+    reqCred: m.reqCred || 0,
+    corr: correlativasBase.filter(e => e.target === m.id).map(e => e.source),
+    tipo: 'Obligatoria',
+  })),
+  ...electivasCatalogo.map(e => ({
+    id: e.id,
+    nombre: e.nombre,
+    cuat: null,
+    cred: e.cred,
+    rama: 'ELECTIVA',
+    categoria: e.categoria,
+    ev: null,
+    reqCred: e.reqCred || 0,
+    corr: e.corr || [],
+    tipo: 'Electiva',
+  })),
+];
+
+export const nombrePorId = nombreOficial;

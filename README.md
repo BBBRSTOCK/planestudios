@@ -33,3 +33,11 @@ para el plan C23. Cuando el usuario diga **"actualiza el plan"**:
 
 La conexión es a través de la sesión de Claude, no del sitio: la web no consulta
 CEITBA por su cuenta.
+
+## Pantalla de Gestión, dificultad y tarjetas propias
+
+- **📋 Gestión** (botón arriba a la derecha): tabla con todas las materias (obligatorias y electivas), correlativas, créditos, parciales/TP/final, dificultad y estado. Parciales, TP y dificultad se editan en la tabla y se guardan en el navegador (`ev-v1`, `dif-v1`); hay botón para exportar CSV.
+- **Dificultad**: `src/data/dificultad.js` guarda una estimación `[contenidos, aprobar]` de 1 a 5 por código. Es una estimación general, no un dato oficial. El encabezado de cada cuatrimestre del mapa calcula la dificultad con las materias que tenga puestas (promedio ponderado por créditos, ajustado por carga).
+- **Vencimiento**: en el detalle de cada materia se carga la fecha de cursada aprobada y los llamados usados (máx. 3). La cursada vence al año (`src/vencimiento.js`).
+- **Cadena crítica** (violeta): la secuencia de correlativas pendientes más larga. **Recuadro rojo**: materia que habilita el cuatrimestre inmediato siguiente. **⚠ antes de su correlativa**: tarjeta ubicada en un cuatrimestre anterior o igual al de su correlativa.
+- **+ PERSONAL**: tarjetas propias (trabajo, proyecto externo, etc.) con color y estilo a elección; no suman créditos (`personal-v1`).
