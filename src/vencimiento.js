@@ -28,5 +28,14 @@ export const textoCorto = (e) => {
   return e.dias <= 60 ? `${e.dias} d` : `${Math.round(e.dias / 30)} meses`;
 };
 
-export const fechaLarga = (d) =>
-  d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+export const fechaCorta = (d) =>
+  [d.getDate(), d.getMonth() + 1].map(n => String(n).padStart(2, '0')).join('/') + '/' + d.getFullYear();
+
+// Porcentaje del año de vigencia que ya pasó (0-100).
+export const pctUsado = (dias) => Math.min(100, Math.max(0, Math.round((1 - dias / 365) * 100)));
+
+export const hoyIso = () => {
+  const h = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${h.getFullYear()}-${p(h.getMonth() + 1)}-${p(h.getDate())}`;
+};

@@ -16,7 +16,8 @@ import {
 } from './data/plan.js';
 import Gestion from './Gestion.jsx';
 import { dificultadBase, DIFICULTAD_POR_DEFECTO } from './data/dificultad.js';
-import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaLarga } from './vencimiento.js';
+import FechaInput from './FechaInput.jsx';
+import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaCorta, pctUsado, hoyIso } from './vencimiento.js';
 
 // Estilos de las tarjetas personales (trabajo, proyectos externos, etc.)
 const TIPOS_PERSONAL = {
@@ -697,6 +698,17 @@ function MapaCivil() {
         .chip.on { background: #2a2a2a; color: #fff; border-color: #555; }
         .campo { width: 100%; background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none; margin-top: 6px; font-family: inherit; }
         .campo:focus { border-color: #d38901; }
+        .fila-fecha { display: flex; gap: 8px; align-items: center; }
+        .fila-fecha .campo { margin-top: 6px; flex: 1; }
+        .fila-fecha .chip { margin-top: 6px; padding: 10px 14px; }
+        .venc-estado { margin-top: 18px; }
+        .venc-num { font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -.5px; }
+        .venc-num small { font-size: 13px; font-weight: 600; color: #888; letter-spacing: 0; }
+        .venc-barra { height: 4px; background: #222; border-radius: 4px; margin: 12px 0 10px; overflow: hidden; }
+        .venc-barra div { height: 100%; border-radius: 4px; }
+        .venc-detalle { font-size: 12px; color: #999; }
+        .venc-detalle b { color: #ddd; }
+        .venc-ayuda { font-size: 12px; color: #777; margin: 14px 0 0; line-height: 1.5; }
         .etq { display: block; margin-top: 16px; font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
         .swatch { width: 26px; height: 26px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
         .swatch.on { border-color: #fff; }
@@ -834,7 +846,7 @@ function MapaCivil() {
                 <div style={{ fontSize: '11px', color: v.estado.color }}>
                   {v.estado.agotada
                     ? (v.estado.dias < 0 ? 'Cursada vencida: hay que recursar' : 'Sin llamados: hay que recursar')
-                    : `${v.estado.dias} días • vence el ${fechaLarga(venceEl(venc[v.id].fecha))}`}
+                    : `${v.estado.dias} días • vence ${fechaCorta(venceEl(venc[v.id].fecha))}`}
                   {' '}• {v.estado.llamados}/{MAX_LLAMADOS} llamados
                 </div>
               </div>
@@ -896,10 +908,13 @@ function MapaCivil() {
               <div className="bloque" style={{ marginTop: 22 }}>
                 <h3 style={{ color: '#ff944d' }}>⏳ Cursada y finales</h3>
                 <label className="etq" style={{ marginTop: 0 }}>Cursada aprobada el</label>
-                <input
-                  className="campo" type="date" value={venc[selectedM.id]?.fecha || ''}
-                  onChange={e => editarVenc(selectedM.id, 'fecha', e.target.value)}
-                />
+                <div className="fila-fecha">
+                  <FechaInput
+                    className="campo" value={venc[selectedM.id]?.fecha || ''}
+                    onChange={f => editarVenc(selectedM.id, 'fecha', f)}
+                  />
+                  <button className="chip" onClick={() => editarVenc(selectedM.id, 'fecha', hoyIso())}>Hoy</button>
+                </div>
                 <label className="etq">Llamados de final usados</label>
                 <div className="btn-fila" style={{ marginTop: 6 }}>
                   {Array.from({ length: MAX_LLAMADOS + 1 }, (_, n) => (
@@ -909,13 +924,18 @@ function MapaCivil() {
                 </div>
                 {(() => {
                   const e = estadoVenc(venc[selectedM.id]);
-                  if (!e) return <p>Cargá la fecha en que aprobaste la cursada: la materia vence al año y tenés {MAX_LLAMADOS} llamados.</p>;
+                  if (!e) return <p className="venc-ayuda">Cargá la fecha en que aprobaste la cursada. Vence al año y tenés {MAX_LLAMADOS} llamados.</p>;
+                  const quedan = MAX_LLAMADOS - e.llamados;
                   return (
-                    <p style={{ color: e.color, fontWeight: 700 }}>
-                      {e.agotada
-                        ? (e.dias < 0 ? 'La cursada venció: hay que recursar.' : `Usaste los ${MAX_LLAMADOS} llamados: hay que recursar.`)
-                        : `Te quedan ${e.dias} días (vence el ${fechaLarga(venceEl(venc[selectedM.id].fecha))}) y ${MAX_LLAMADOS - e.llamados} llamado${MAX_LLAMADOS - e.llamados === 1 ? '' : 's'}.`}
-                    </p>
+                    <div className="venc-estado">
+                      <div className="venc-num" style={{ color: e.color }}>
+                        {e.agotada ? (e.dias < 0 ? 'Vencida' : 'Sin llamados') : <>{e.dias}<small> días</small></>}
+                      </div>
+                      <div className="venc-barra"><div style={{ width: pctUsado(e.dias) + '%', background: e.color }} /></div>
+                      <div className="venc-detalle">
+                        {e.agotada ? 'Hay que recursar la materia.' : <>Vence el <b>{fechaCorta(venceEl(venc[selectedM.id].fecha))}</b> · {quedan} llamado{quedan === 1 ? '' : 's'} restante{quedan === 1 ? '' : 's'}</>}
+                      </div>
+                    </div>
                   );
                 })()}
               </div>
