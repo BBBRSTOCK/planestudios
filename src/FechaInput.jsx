@@ -1,60 +1,47 @@
 import { useState } from 'react';
 
-// Fecha en tres campos normales (día / mes / año). Cada uno se edita solo y no se
-// borra al tocar los otros. Recibe y entrega la fecha ISO (aaaa-mm-dd), o '' si
-// falta algún campo o la fecha no existe.
+// La cursada se aprueba en julio o diciembre y se toma el día 1 de ese mes.
+// Se elige el mes (Jul / Dic) y se escribe solo el año. Entrega la fecha ISO
+// (aaaa-07-01 o aaaa-12-01), o '' si falta algo.
+
+const MESES = [{ m: '07', texto: 'Jul' }, { m: '12', texto: 'Dic' }];
 
 const partes = (iso) => {
-  if (!iso) return { d: '', m: '', y: '' };
-  const [y, m, d] = iso.split('-');
-  return { d, m, y };
+  if (!iso) return { m: '', y: '' };
+  const [y, m] = iso.split('-');
+  return { m, y };
 };
 
-const aIso = ({ d, m, y }) => {
-  if (d.length < 1 || m.length < 1 || y.length !== 4) return '';
-  const D = Number(d), M = Number(m), Y = Number(y);
-  const f = new Date(Y, M - 1, D);
-  if (f.getFullYear() !== Y || f.getMonth() !== M - 1 || f.getDate() !== D) return '';
-  const p = (n) => String(n).padStart(2, '0');
-  return `${Y}-${p(M)}-${p(D)}`;
-};
+const aIso = ({ m, y }) => (m && y.length === 4 ? `${y}-${m}-01` : '');
 
 export default function FechaInput({ value, onChange }) {
-  const [txt, setTxt] = useState(partes(value));
+  const [sel, setSel] = useState(partes(value));
   const [previo, setPrevio] = useState(value);
 
-  // Cambio desde afuera (botones rápidos): se refleja; los borrados propios no pisan lo escrito.
+  // Cambio desde afuera: se refleja; los borrados propios no pisan lo escrito.
   if (value !== previo) {
     setPrevio(value);
-    if (value && aIso(txt) !== value) setTxt(partes(value));
+    if (value && aIso(sel) !== value) setSel(partes(value));
   }
 
-  const editar = (campo, largo) => (e) => {
-    const limpio = e.target.value.replace(/\D/g, '').slice(0, largo);
-    const nuevo = { ...txt, [campo]: limpio };
-    setTxt(nuevo);
+  const actualizar = (nuevo) => {
+    setSel(nuevo);
     const iso = aIso(nuevo);
     if (iso !== value) { setPrevio(iso); onChange(iso); }
   };
 
-  const completo = txt.d && txt.m && txt.y.length === 4;
-  const invalida = completo && !aIso(txt);
-
-  const campo = (clave, largo, ph, ancho) => (
-    <input
-      className={`fecha-campo ${invalida ? 'mala' : ''}`} style={{ width: ancho }}
-      inputMode="numeric" placeholder={ph} maxLength={largo}
-      value={txt[clave]} onChange={editar(clave, largo)}
-    />
-  );
-
   return (
-    <div className="fecha-tres">
-      {campo('d', 2, 'dd', 54)}
-      <span>/</span>
-      {campo('m', 2, 'mm', 54)}
-      <span>/</span>
-      {campo('y', 4, 'aaaa', 78)}
+    <div className="fecha-cursada">
+      <div className="fecha-meses">
+        {MESES.map(({ m, texto }) => (
+          <button key={m} type="button" className={`chip ${sel.m === m ? 'on' : ''}`}
+            onClick={() => actualizar({ ...sel, m })}>{texto}</button>
+        ))}
+      </div>
+      <input
+        className="fecha-campo" style={{ width: 84 }} inputMode="numeric" placeholder="año" maxLength={4}
+        value={sel.y} onChange={e => actualizar({ ...sel, y: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+      />
     </div>
   );
 }

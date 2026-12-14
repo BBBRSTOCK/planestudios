@@ -11,7 +11,7 @@ import { CREDITOS_NORMALES, DIF_DURA, puntosDe, nivelDePuntos } from './carga.js
 const TOPE_CREDITOS = 24;
 const MAX_DURAS = 2;
 
-export function sugerirCuatrimestre({ disponibles, aristas, urgentes, cadena, minCred = 20 }) {
+export function sugerirCuatrimestre({ disponibles, aristas, urgentes, cadena, minCred = 20, periodo = 1 }) {
   const sale = {};
   aristas.forEach(e => { (sale[e.source] ||= []).push(e.target); });
   const memo = {};
@@ -35,6 +35,12 @@ export function sugerirCuatrimestre({ disponibles, aristas, urgentes, cadena, mi
     const atraso = (m.cuat || cuatMin) - cuatMin;
     score += Math.max(0, 4 - atraso) * 0.7;
     if (!m.cuat || atraso === 0) motivos.push('le toca ahora según el plan');
+    // Cada materia se dicta, según el plan, en el cuatrimestre impar (1°) o par (2°)
+    if (m.cuat && m.cuat < 99) {
+      const coincide = (m.cuat % 2 === 1) === (periodo === 1);
+      score += coincide ? 2 : -2;
+      motivos.push(coincide ? `se dicta en el ${periodo}° cuatrimestre` : `el plan la ubica en el ${periodo === 1 ? 2 : 1}° cuatrimestre`);
+    }
     return { ...m, score, motivos, dura: m.dif >= DIF_DURA, dependientes: dep };
   }).sort((a, b) => b.score - a.score || a.cuat - b.cuat);
 
@@ -83,3 +89,12 @@ export function sugerirCuatrimestre({ disponibles, aristas, urgentes, cadena, mi
     normal: CREDITOS_NORMALES,
   };
 }
+
+// Cuatrimestre que viene según la fecha: 1° arranca en marzo, 2° en agosto.
+export const proximoCuatrimestre = (hoy = new Date()) => {
+  const mes = hoy.getMonth() + 1;
+  const y = hoy.getFullYear();
+  if (mes >= 3 && mes <= 7) return { periodo: 2, anio: y };       // cursando el 1°: viene el 2°
+  if (mes >= 8 && mes <= 11) return { periodo: 1, anio: y + 1 };  // cursando el 2°: viene el 1°
+  return { periodo: 1, anio: mes === 12 ? y + 1 : y };           // verano: viene el 1°
+};

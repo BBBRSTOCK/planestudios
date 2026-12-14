@@ -18,8 +18,8 @@ import Gestion from './Gestion.jsx';
 import { dificultadBase, DIFICULTAD_POR_DEFECTO } from './data/dificultad.js';
 import FechaInput from './FechaInput.jsx';
 import { NIVELES_CARGA, puntosDe, nivelDePuntos } from './carga.js';
-import { sugerirCuatrimestre } from './sugerencia.js';
-import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaCorta, pctUsado, mesValido, cierresRecientes } from './vencimiento.js';
+import { sugerirCuatrimestre, proximoCuatrimestre } from './sugerencia.js';
+import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaCorta, pctUsado } from './vencimiento.js';
 
 // Estilos de las tarjetas personales (trabajo, proyectos externos, etc.)
 const TIPOS_PERSONAL = {
@@ -480,12 +480,15 @@ function MapaCivil() {
   const materiasDisponibles = useMemo(() => {
     return materiasActivas.filter(m => {
       if (m.esHub || m.esPersonal || aprobadas[m.id]) return false;
+      // Con la cursada aprobada y vigente solo falta el final: no hay que cursarla
+      const ev = estadoVenc(venc[m.id]);
+      if (ev && !ev.agotada) return false;
       const requeridas = correlativas.filter(e => e.target === m.id);
       const correlativasOK = requeridas.every(e => aprobadas[e.source]);
       const creditosOK = m.reqCred ? stats.creds >= m.reqCred : true;
       return correlativasOK && creditosOK;
     });
-  }, [aprobadas, stats.creds, materiasActivas, correlativas]);
+  }, [aprobadas, stats.creds, materiasActivas, correlativas, venc]);
 
   // Materias sin aprobar cuya correlativa "roja" (la del cuatrimestre siguiente)
   // todavia no se desbloquea: hay que rendirlas antes de cualquier otra cosa.
@@ -544,6 +547,8 @@ function MapaCivil() {
   // --- Cuatrimestre sugerido ---
   const [verSugerido, setVerSugerido] = useState(false);
   const [cuatDestino, setCuatDestino] = useState(1);
+  const [periodo, setPeriodo] = useState(() => proximoCuatrimestre().periodo);
+  const anioProximo = proximoCuatrimestre().anio;
 
   const sugerencia = useMemo(() => {
     if (!verSugerido) return null;
@@ -551,14 +556,19 @@ function MapaCivil() {
     return sugerirCuatrimestre({
       disponibles: materiasDisponibles.map(m => ({ id: m.id, nombre: m.nombre, cred: m.cred, cuat: m.esElectiva ? 99 : m.cuat, dif: difMedia(m.id), esElectiva: !!m.esElectiva })),
       aristas: correlativasVisibles.filter(e => pendientes.has(e.source) && pendientes.has(e.target)),
-      urgentes, cadena: cadenaCritica.ids,
+      urgentes, cadena: cadenaCritica.ids, periodo,
     });
-  }, [verSugerido, materiasActivas, materiasDisponibles, aprobadas, correlativasVisibles, urgentes, cadenaCritica, difMedia]);
+  }, [verSugerido, periodo, materiasActivas, materiasDisponibles, aprobadas, correlativasVisibles, urgentes, cadenaCritica, difMedia]);
+
+  // Primera columna desde la que corresponde, con la paridad del cuatrimestre elegido (impar = 1°)
+  const destinoPara = (desde, p) => ((desde % 2 === 1) === (p === 1) ? desde : desde + 1);
 
   const abrirSugerido = () => {
     // por defecto: la primera columna que todavía tiene materias sin aprobar
     const cols = nodes.filter(nd => !nd.data?.esHub && !nd.data?.esPersonal && !aprobadas[nd.id]).map(nd => Math.round(nd.position.x / PASO_X));
-    setCuatDestino(cols.length ? Math.max(1, Math.min(...cols)) : 1);
+    const prox = proximoCuatrimestre().periodo;
+    setPeriodo(prox);
+    setCuatDestino(destinoPara(cols.length ? Math.max(1, Math.min(...cols)) : 1, prox));
     setVerSugerido(true);
   };
 
@@ -747,6 +757,9 @@ function MapaCivil() {
         .campo { width: 100%; background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none; margin-top: 6px; font-family: inherit; }
         .campo:focus { border-color: #d38901; }
         .fila-fecha { display: flex; gap: 8px; align-items: center; }
+        .fecha-cursada { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+        .fecha-meses { display: flex; gap: 6px; }
+        .fecha-meses .chip { padding: 10px 16px; }
         .fecha-tres { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #666; }
         .fecha-campo { background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 6px; color: #fff; font-size: 14px; text-align: center; outline: none; font-family: inherit; }
         .fecha-campo:focus { border-color: #d38901; }
@@ -952,22 +965,13 @@ function MapaCivil() {
             {!selectedM.esHub && !aprobadas[selectedM.id] && (
               <div className="bloque" style={{ marginTop: 22 }}>
                 <h3 style={{ color: '#ff944d' }}>⏳ Cursada y finales</h3>
-                <label className="etq" style={{ marginTop: 0 }}>Cursada aprobada el</label>
+                <label className="etq" style={{ marginTop: 0 }}>Cursada aprobada en</label>
                 <div className="fila-fecha">
                   <FechaInput
                     key={selectedM.id} value={venc[selectedM.id]?.fecha || ''}
                     onChange={f => editarVenc(selectedM.id, 'fecha', f)}
                   />
                 </div>
-                <div className="btn-fila" style={{ marginTop: 8 }}>
-                  {cierresRecientes().map(c => (
-                    <button key={c.iso} className={`chip ${venc[selectedM.id]?.fecha === c.iso ? 'on' : ''}`}
-                      onClick={() => editarVenc(selectedM.id, 'fecha', c.iso)}>{c.texto}</button>
-                  ))}
-                </div>
-                {!mesValido(venc[selectedM.id]?.fecha) && (
-                  <div className="venc-aviso">Las cursadas solo se aprueban en junio o noviembre: revisá el mes.</div>
-                )}
                 <label className="etq">Llamados de final usados</label>
                 <div className="btn-fila" style={{ marginTop: 6 }}>
                   {Array.from({ length: MAX_LLAMADOS + 1 }, (_, n) => (
@@ -1123,6 +1127,14 @@ function MapaCivil() {
         <div className="modal-fondo" onClick={() => setVerSugerido(false)}>
           <div className="modal" style={{ width: 520 }} onClick={e => e.stopPropagation()}>
             <h2 style={{ margin: 0 }}>Cuatrimestre sugerido</h2>
+            <div className="btn-fila" style={{ marginTop: 12, alignItems: 'center' }}>
+              {[1, 2].map(p => (
+                <button key={p} className={`chip ${periodo === p ? 'on' : ''}`}
+                  onClick={() => { setPeriodo(p); setCuatDestino(c => destinoPara(c, p)); }}>
+                  {p}° cuatrimestre{p === proximoCuatrimestre().periodo ? ` ${anioProximo} (el que viene)` : ''}
+                </button>
+              ))}
+            </div>
             {sugerencia.materias.length === 0 ? (
               <p style={{ color: '#888', marginTop: 16 }}>No hay materias disponibles para cursar con lo que tenés aprobado.</p>
             ) : (
@@ -1145,7 +1157,7 @@ function MapaCivil() {
                   </div>
                 ))}
                 <div className="sug-pie">
-                  Se arma con ~24 créditos y como máximo 2 materias duras; si sobran, quedan para el siguiente.
+                  Se arma con ~24 créditos y como máximo 2 materias duras. No incluye las que ya tienen la cursada aprobada (solo falta el final).
                 </div>
                 <label className="etq">Colocar en el cuatrimestre</label>
                 <div className="fila-fecha">
