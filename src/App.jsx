@@ -356,15 +356,14 @@ function MapaCivil() {
   // Materias sin aprobar cuya correlativa "roja" (la del cuatrimestre siguiente)
   // todavia no se desbloquea: hay que rendirlas antes de cualquier otra cosa.
   const urgentes = useMemo(() => {
-    const mapa = new Map();
+    const mapa = new Set();
     const porId = new Map(nodes.map(n => [n.id, n]));
     correlativasVisibles.forEach(e => {
       if (aprobadas[e.source] || aprobadas[e.target]) return;
       const s = porId.get(e.source), t = porId.get(e.target);
       if (!s || !t || s.data?.esHub || t.data?.esHub) return;
       if (getDynamicColor(s, t) !== '#FF4444') return;
-      if (!mapa.has(e.source)) mapa.set(e.source, []);
-      mapa.get(e.source).push(t.data.nombre);
+      mapa.add(e.source);
     });
     return mapa;
   }, [nodes, correlativasVisibles, aprobadas]);
@@ -427,12 +426,7 @@ function MapaCivil() {
         .materia-card.hub { border-style: dashed !important; background: #14100a; cursor: pointer; }
         .materia-card.hub:hover { background: #1f1809; }
         .materia-card.fade { opacity: 0.08; filter: blur(1px); }
-        .materia-card.urgente { animation: pulso-urgente 2.2s ease-in-out infinite; }
-        @keyframes pulso-urgente {
-          0%, 100% { box-shadow: 0 0 6px #ff4444; }
-          50% { box-shadow: 0 0 26px #ff4444; }
-        }
-        .urgente-tag { margin-top: 10px; display: inline-block; max-width: 92%; background: #ff4444; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 6px; line-height: 1.25; }
+        .materia-card.urgente { outline: 3px solid #ff4444; outline-offset: 5px; }
         .materia-card.highlight { border-width: 5px; box-shadow: 0 0 30px; }
         
         .materia-nombre { font-size: 21px; font-weight: 900; line-height: 1.1; margin-bottom: 8px; color: #fff; }
@@ -859,11 +853,7 @@ function MapaCivil() {
               <>
                 <span className="cr-tag">{n.data.cred} Créditos</span>
                 <div className="materia-nombre">{n.data.nombre}</div>
-                <div style={{fontSize: '11px', opacity: 0.5}}>C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}</div>
-                {urgentes.has(n.id) && (
-                  <div className="urgente-tag">⚠ RENDIR ANTES: habilita {urgentes.get(n.id).join(', ')}</div>
-                )}
-              </>
+                <div style={{fontSize: '11px', opacity: 0.5}}>C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}</div>              </>
             )}
           };
         })]}
