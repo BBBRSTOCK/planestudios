@@ -34,8 +34,17 @@ export const fechaCorta = (d) =>
 // Porcentaje del año de vigencia que ya pasó (0-100).
 export const pctUsado = (dias) => Math.min(100, Math.max(0, Math.round((1 - dias / 365) * 100)));
 
-export const hoyIso = () => {
-  const h = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${h.getFullYear()}-${p(h.getMonth() + 1)}-${p(h.getDate())}`;
+// Las cursadas solo se aprueban a fin de cuatrimestre: junio o noviembre.
+export const MESES_CURSADA = [6, 11];
+export const mesValido = (iso) => !iso || MESES_CURSADA.includes(Number(iso.split('-')[1]));
+
+// Últimos cierres de cursada (30/06 y 30/11) que ya pasaron, del más reciente al más viejo.
+export const cierresRecientes = (hoy = new Date(), cantidad = 4) => {
+  const lista = [];
+  for (let y = hoy.getFullYear(); lista.length < cantidad && y > hoy.getFullYear() - 4; y--) {
+    [[11, 30, 'Nov'], [6, 30, 'Jun']].forEach(([m, d, t]) => {
+      if (new Date(y, m - 1, d) <= hoy && lista.length < cantidad) lista.push({ iso: `${y}-${String(m).padStart(2, '0')}-${d}`, texto: `${t} ${y}` });
+    });
+  }
+  return lista;
 };

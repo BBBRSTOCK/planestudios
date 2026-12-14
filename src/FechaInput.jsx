@@ -1,61 +1,60 @@
 import { useState } from 'react';
 
-// Campo de fecha en formato dd/mm/aaaa (el input type="date" depende del idioma del navegador).
-// Recibe y entrega la fecha ISO (aaaa-mm-dd), o '' si está vacía o incompleta.
+// Fecha en tres campos normales (día / mes / año). Cada uno se edita solo y no se
+// borra al tocar los otros. Recibe y entrega la fecha ISO (aaaa-mm-dd), o '' si
+// falta algún campo o la fecha no existe.
 
-const aTexto = (iso) => {
-  if (!iso) return '';
+const partes = (iso) => {
+  if (!iso) return { d: '', m: '', y: '' };
   const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
+  return { d, m, y };
 };
 
-const aIso = (texto) => {
-  const m = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return null;
-  const [, d, mes, y] = m;
-  const f = new Date(Number(y), Number(mes) - 1, Number(d));
-  if (f.getFullYear() !== Number(y) || f.getMonth() !== Number(mes) - 1 || f.getDate() !== Number(d)) return null;
-  return `${y}-${mes}-${d}`;
+const aIso = ({ d, m, y }) => {
+  if (d.length < 1 || m.length < 1 || y.length !== 4) return '';
+  const D = Number(d), M = Number(m), Y = Number(y);
+  const f = new Date(Y, M - 1, D);
+  if (f.getFullYear() !== Y || f.getMonth() !== M - 1 || f.getDate() !== D) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${Y}-${p(M)}-${p(D)}`;
 };
 
-const mascara = (crudo) => {
-  const n = crudo.replace(/\D/g, '').slice(0, 8);
-  if (n.length <= 2) return n;
-  if (n.length <= 4) return `${n.slice(0, 2)}/${n.slice(2)}`;
-  return `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}`;
-};
-
-export default function FechaInput({ value, onChange, className }) {
-  const [texto, setTexto] = useState(aTexto(value));
+export default function FechaInput({ value, onChange }) {
+  const [txt, setTxt] = useState(partes(value));
   const [previo, setPrevio] = useState(value);
 
-  // Si el valor cambia desde afuera (otra materia, botón "Hoy"), se refleja en el texto.
+  // Cambio desde afuera (botones rápidos): se refleja; los borrados propios no pisan lo escrito.
   if (value !== previo) {
     setPrevio(value);
-    if (aIso(texto) !== value) setTexto(aTexto(value));
+    if (value && aIso(txt) !== value) setTxt(partes(value));
   }
 
-  const cambiar = (e) => {
-    const t = mascara(e.target.value);
-    setTexto(t);
-    if (t === '') onChange('');
-    else {
-      const iso = aIso(t);
-      if (iso) onChange(iso);
-    }
+  const editar = (campo, largo) => (e) => {
+    const limpio = e.target.value.replace(/\D/g, '').slice(0, largo);
+    const nuevo = { ...txt, [campo]: limpio };
+    setTxt(nuevo);
+    const iso = aIso(nuevo);
+    if (iso !== value) { setPrevio(iso); onChange(iso); }
   };
 
-  const invalida = texto.length === 10 && !aIso(texto);
+  const completo = txt.d && txt.m && txt.y.length === 4;
+  const invalida = completo && !aIso(txt);
+
+  const campo = (clave, largo, ph, ancho) => (
+    <input
+      className={`fecha-campo ${invalida ? 'mala' : ''}`} style={{ width: ancho }}
+      inputMode="numeric" placeholder={ph} maxLength={largo}
+      value={txt[clave]} onChange={editar(clave, largo)}
+    />
+  );
 
   return (
-    <input
-      className={className}
-      inputMode="numeric"
-      placeholder="dd/mm/aaaa"
-      maxLength={10}
-      value={texto}
-      onChange={cambiar}
-      style={invalida ? { borderColor: '#ff4444' } : undefined}
-    />
+    <div className="fecha-tres">
+      {campo('d', 2, 'dd', 54)}
+      <span>/</span>
+      {campo('m', 2, 'mm', 54)}
+      <span>/</span>
+      {campo('y', 4, 'aaaa', 78)}
+    </div>
   );
 }

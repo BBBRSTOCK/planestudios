@@ -17,7 +17,9 @@ import {
 import Gestion from './Gestion.jsx';
 import { dificultadBase, DIFICULTAD_POR_DEFECTO } from './data/dificultad.js';
 import FechaInput from './FechaInput.jsx';
-import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaCorta, pctUsado, hoyIso } from './vencimiento.js';
+import { NIVELES_CARGA, puntosDe, nivelDePuntos } from './carga.js';
+import { sugerirCuatrimestre } from './sugerencia.js';
+import { MAX_LLAMADOS, estadoVenc, textoCorto, venceEl, fechaCorta, pctUsado, mesValido, cierresRecientes } from './vencimiento.js';
 
 // Estilos de las tarjetas personales (trabajo, proyectos externos, etc.)
 const TIPOS_PERSONAL = {
@@ -59,16 +61,6 @@ function ZonaIntercambio({ data }) {
     </div>
   );
 }
-
-// Peso del esfuerzo según la dificultad promedio de la materia (1 a 5): crece más que lineal
-const pesoDificultad = (d) => 0.35 + 0.65 * Math.pow(d / 3, 1.5) + 0.0;
-
-const NIVELES_CARGA = [
-  { texto: 'Baja', color: '#2e7d4f' },
-  { texto: 'Media', color: '#c9a227' },
-  { texto: 'Alta', color: '#d9731f' },
-  { texto: 'Muy alta', color: '#d23b3b' },
-];
 
 // Encabezado de cada cuatrimestre: número + dificultad según lo que tenga adentro
 function ZonaCuat({ data }) {
@@ -363,6 +355,11 @@ function MapaCivil() {
   // Carga de cada cuatrimestre: es GRUPAL, la suma del esfuerzo de todas sus materias
   // (aprobadas o no). Una materia difícil pesa más que una fácil (peso creciente) y
   // muchas fáciles juntas también suman: 24 créditos de dificultad media = 24 puntos.
+  const difMedia = useCallback((id) => {
+    const [c, a] = difOv[id] || dificultadBase[id] || DIFICULTAD_POR_DEFECTO;
+    return (c + a) / 2;
+  }, [difOv]);
+
   const cargas = useMemo(() => {
     const columnas = {};
     nodes.forEach(nd => {
@@ -373,17 +370,12 @@ function MapaCivil() {
     const resultado = {};
     Object.entries(columnas).forEach(([col, lista]) => {
       const cred = lista.reduce((acc, m) => acc + m.cred, 0);
-      const puntos = lista.reduce((acc, m) => {
-        const [c, a] = difOv[m.id] || dificultadBase[m.id] || DIFICULTAD_POR_DEFECTO;
-        // Las de 0 créditos (Inglés, Certificaciones) igual llevan tiempo: mínimo 1.5
-        return acc + Math.max(m.cred, 1.5) * pesoDificultad((c + a) / 2);
-      }, 0);
-      const nivel = puntos < 14 ? 0 : puntos < 22 ? 1 : puntos < 30 ? 2 : 3;
+      const puntos = Math.round(puntosDe(lista.map(m => ({ cred: m.cred, dif: difMedia(m.id) }))));
       const hechas = lista.filter(m => aprobadas[m.id]).length;
-      resultado[col] = { indice: Math.round(puntos), nivel, cred, cantidad: lista.length, hechas };
+      resultado[col] = { indice: puntos, nivel: nivelDePuntos(puntos), cred, cantidad: lista.length, hechas };
     });
     return resultado;
-  }, [nodes, aprobadas, difOv]);
+  }, [nodes, aprobadas, difMedia]);
 
   const nodosFondo = useMemo(() => {
     const fondo = [];
@@ -549,6 +541,41 @@ function MapaCivil() {
     return { ids, largo: max };
   }, [materiasActivas, correlativasVisibles, aprobadas]);
 
+  // --- Cuatrimestre sugerido ---
+  const [verSugerido, setVerSugerido] = useState(false);
+  const [cuatDestino, setCuatDestino] = useState(1);
+
+  const sugerencia = useMemo(() => {
+    if (!verSugerido) return null;
+    const pendientes = new Set(materiasActivas.filter(m => !m.esHub && !m.esPersonal && !aprobadas[m.id]).map(m => m.id));
+    return sugerirCuatrimestre({
+      disponibles: materiasDisponibles.map(m => ({ id: m.id, nombre: m.nombre, cred: m.cred, cuat: m.esElectiva ? 99 : m.cuat, dif: difMedia(m.id), esElectiva: !!m.esElectiva })),
+      aristas: correlativasVisibles.filter(e => pendientes.has(e.source) && pendientes.has(e.target)),
+      urgentes, cadena: cadenaCritica.ids,
+    });
+  }, [verSugerido, materiasActivas, materiasDisponibles, aprobadas, correlativasVisibles, urgentes, cadenaCritica, difMedia]);
+
+  const abrirSugerido = () => {
+    // por defecto: la primera columna que todavía tiene materias sin aprobar
+    const cols = nodes.filter(nd => !nd.data?.esHub && !nd.data?.esPersonal && !aprobadas[nd.id]).map(nd => Math.round(nd.position.x / PASO_X));
+    setCuatDestino(cols.length ? Math.max(1, Math.min(...cols)) : 1);
+    setVerSugerido(true);
+  };
+
+  const aplicarSugerido = () => {
+    const ids = new Set(sugerencia.materias.map(m => m.id));
+    // se apilan debajo de lo que ya haya en esa columna
+    const base = nodes.filter(nd => !ids.has(nd.id) && !nd.id.startsWith('__') && Math.round(nd.position.x / PASO_X) === cuatDestino)
+      .reduce((mx, nd) => Math.max(mx, nd.position.y + 180), 0);
+    const guardadas = JSON.parse(localStorage.getItem('pos-v21') || '{}');
+    const nuevas = {};
+    sugerencia.materias.forEach((m, i) => { nuevas[m.id] = { x: cuatDestino * PASO_X, y: base + i * 180 }; });
+    Object.assign(guardadas, nuevas);
+    localStorage.setItem('pos-v21', JSON.stringify(guardadas));
+    setNodes(nds => nds.map(nd => nuevas[nd.id] ? { ...nd, position: nuevas[nd.id] } : nd));
+    setVerSugerido(false);
+  };
+
   // Materias puestas en un cuatrimestre anterior (o igual) al de una correlativa
   // que todavía no aprobaste: así no se pueden cursar.
   const ordenMal = useMemo(() => {
@@ -643,6 +670,8 @@ function MapaCivil() {
         .tb.dorado { color: #f0b429; border-color: #5a4310; }
         .tb.dorado:hover { border-color: #d38901; }
         .tb.celeste { color: #38bdf8; border-color: #17435a; }
+        .tb.verde { color: #4ade80; border-color: #1c4a2e; }
+        .tb.verde:hover { border-color: #4ade80; }
         .tb.celeste:hover { border-color: #38bdf8; }
         .tb-n { background: #d38901; color: #000; border-radius: 10px; padding: 1px 7px; font-size: 11px; font-weight: 800; }
         .filtros-top { display: flex; gap: 6px; background: rgba(20,20,20,.92); padding: 6px; border-radius: 12px; border: 1px solid #2a2a2a; }
@@ -718,6 +747,11 @@ function MapaCivil() {
         .campo { width: 100%; background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none; margin-top: 6px; font-family: inherit; }
         .campo:focus { border-color: #d38901; }
         .fila-fecha { display: flex; gap: 8px; align-items: center; }
+        .fecha-tres { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #666; }
+        .fecha-campo { background: #151515; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 6px; color: #fff; font-size: 14px; text-align: center; outline: none; font-family: inherit; }
+        .fecha-campo:focus { border-color: #d38901; }
+        .fecha-campo.mala { border-color: #ff4444; }
+        .venc-aviso { font-size: 11px; color: #ffb020; margin-top: 8px; }
         .fila-fecha .campo { margin-top: 6px; flex: 1; }
         .fila-fecha .chip { margin-top: 6px; padding: 10px 14px; }
         .venc-estado { margin-top: 18px; }
@@ -727,6 +761,14 @@ function MapaCivil() {
         .venc-barra div { height: 100%; border-radius: 4px; }
         .venc-detalle { font-size: 12px; color: #999; }
         .venc-detalle b { color: #ddd; }
+        .sug-resumen { display: flex; gap: 12px; align-items: center; margin: 14px 0 6px; font-size: 13px; color: #aaa; }
+        .sug-item { background: #121212; border: 1px solid #222; border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+        .sug-cab { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
+        .sug-cab b { flex: 1; }
+        .sug-cr { color: #888; font-size: 12px; }
+        .sug-dif { font-size: 12px; font-weight: 700; }
+        .sug-motivo { font-size: 11px; color: #777; margin-top: 4px; }
+        .sug-pie { font-size: 11px; color: #666; margin-top: 14px; line-height: 1.5; }
         .venc-ayuda { font-size: 12px; color: #777; margin: 14px 0 0; line-height: 1.5; }
         .etq { display: block; margin-top: 16px; font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
         .swatch { width: 26px; height: 26px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
@@ -913,11 +955,19 @@ function MapaCivil() {
                 <label className="etq" style={{ marginTop: 0 }}>Cursada aprobada el</label>
                 <div className="fila-fecha">
                   <FechaInput
-                    className="campo" value={venc[selectedM.id]?.fecha || ''}
+                    key={selectedM.id} value={venc[selectedM.id]?.fecha || ''}
                     onChange={f => editarVenc(selectedM.id, 'fecha', f)}
                   />
-                  <button className="chip" onClick={() => editarVenc(selectedM.id, 'fecha', hoyIso())}>Hoy</button>
                 </div>
+                <div className="btn-fila" style={{ marginTop: 8 }}>
+                  {cierresRecientes().map(c => (
+                    <button key={c.iso} className={`chip ${venc[selectedM.id]?.fecha === c.iso ? 'on' : ''}`}
+                      onClick={() => editarVenc(selectedM.id, 'fecha', c.iso)}>{c.texto}</button>
+                  ))}
+                </div>
+                {!mesValido(venc[selectedM.id]?.fecha) && (
+                  <div className="venc-aviso">Las cursadas solo se aprueban en junio o noviembre: revisá el mes.</div>
+                )}
                 <label className="etq">Llamados de final usados</label>
                 <div className="btn-fila" style={{ marginTop: 6 }}>
                   {Array.from({ length: MAX_LLAMADOS + 1 }, (_, n) => (
@@ -1053,6 +1103,7 @@ function MapaCivil() {
           <button className="tb dorado" onClick={() => { setShowElectivas(true); setSelectedNode(null); }}>
             ★ Electivas{stats.cantidad > 0 && <span className="tb-n">{stats.cantidad}</span>}
           </button>
+          <button className="tb verde" onClick={abrirSugerido}>✦ Sugerido</button>
           <button className="tb celeste" onClick={() => setFormPersonal({ nombre: '', tipo: 'Trabajo', color: TIPOS_PERSONAL.Trabajo, estilo: 'relleno', cuat: 1, nota: '' })}>
             + Personal
           </button>
@@ -1067,6 +1118,47 @@ function MapaCivil() {
           <button className="tb" onClick={() => setShowGestion(true)}>Gestión</button>
         </div>
       </div>
+
+      {verSugerido && sugerencia && (
+        <div className="modal-fondo" onClick={() => setVerSugerido(false)}>
+          <div className="modal" style={{ width: 520 }} onClick={e => e.stopPropagation()}>
+            <h2 style={{ margin: 0 }}>Cuatrimestre sugerido</h2>
+            {sugerencia.materias.length === 0 ? (
+              <p style={{ color: '#888', marginTop: 16 }}>No hay materias disponibles para cursar con lo que tenés aprobado.</p>
+            ) : (
+              <>
+                <div className="sug-resumen">
+                  <span>{sugerencia.cred} créditos</span>
+                  <span>{sugerencia.materias.length} materias</span>
+                  <span className="zona-cuat-dif" style={{ background: NIVELES_CARGA[sugerencia.nivel].color }}>
+                    {NIVELES_CARGA[sugerencia.nivel].texto} · {sugerencia.puntos} pts
+                  </span>
+                </div>
+                {sugerencia.materias.map(m => (
+                  <div key={m.id} className="sug-item">
+                    <div className="sug-cab">
+                      <b>{m.nombre}</b>
+                      <span className="sug-cr">{m.cred} cr</span>
+                      <span className="sug-dif" style={{ color: m.dif >= 4 ? '#ff8a65' : m.dif <= 2.5 ? '#6ee7a0' : '#e6c34a' }}>dif. {m.dif.toFixed(1)}</span>
+                    </div>
+                    <div className="sug-motivo">{m.motivos.join(' · ') || 'disponible'}</div>
+                  </div>
+                ))}
+                <div className="sug-pie">
+                  Se arma con ~24 créditos y como máximo 2 materias duras; si sobran, quedan para el siguiente.
+                </div>
+                <label className="etq">Colocar en el cuatrimestre</label>
+                <div className="fila-fecha">
+                  <input className="campo" type="number" min="1" max={CUATS + 2} value={cuatDestino}
+                    onChange={e => setCuatDestino(Math.max(1, Number(e.target.value) || 1))} />
+                  <button className="chip on" style={{ marginTop: 6, padding: '10px 16px' }} onClick={aplicarSugerido}>Colocar en el mapa</button>
+                </div>
+              </>
+            )}
+            <button className="chip" style={{ width: '100%', marginTop: 14, padding: 11 }} onClick={() => setVerSugerido(false)}>Cerrar</button>
+          </div>
+        </div>
+      )}
 
       {formPersonal && (
         <div className="modal-fondo" onClick={() => setFormPersonal(null)}>
