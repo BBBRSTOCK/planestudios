@@ -383,6 +383,19 @@ function MapaCivil() {
     ];
   }, [cuatsExtra, altoMapa]);
 
+  // Zoom mínimo: el área visible nunca puede ser más grande que el mapa, así no se ve negro de sobra
+  const [ventana, setVentana] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    const f = () => setVentana({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  const zoomMinimo = useMemo(() => {
+    const ancho = limitesMapa[1][0] - limitesMapa[0][0];
+    const alto = limitesMapa[1][1] - limitesMapa[0][1];
+    return Math.min(1, Math.max(0.1, ventana.w / ancho, (ventana.h - 56) / alto));
+  }, [limitesMapa, ventana]);
+
   // Las tarjetas tampoco se pueden arrastrar fuera de esa zona
   const limiteTarjetas = useMemo(() => [
     [PASO_X - 30, 0],
@@ -1295,7 +1308,7 @@ function MapaCivil() {
 
       <ReactFlow
         nodeTypes={nodeTypes}
-        minZoom={0.2}
+        minZoom={zoomMinimo}
         translateExtent={limitesMapa}
         nodes={[...nodosFondo, ...nodes.map(n => {
           const isTarget = hoverNode && correlativasVisibles.some(e => e.source === hoverNode && e.target === n.id);
