@@ -371,14 +371,23 @@ function MapaCivil() {
     return [...encontrados].sort((a, b) => a - b);
   }, [nodes]);
 
-  // Límites del mapa al arrastrar: un poco de aire alrededor del fondo, sin perderse en el negro
+  // Límites del mapa: a la izquierda y arriba, justo en el texto del año y el 1er cuatrimestre.
+  // A la derecha y abajo, hasta 2 cuatrimestres más allá del plan y 9 materias de alto.
+  const MAX_FILAS = 9;
   const limitesMapa = useMemo(() => {
-    const ultima = Math.max(CUATS, ...cuatsExtra);
+    const ultima = Math.max(CUATS + 2, ...cuatsExtra);
+    const abajo = Math.min(altoMapa, MAX_FILAS * 180 + 40);
     return [
-      [PASO_X - 60, -200],
-      [ultima * PASO_X + ANCHO_CARD + 180, altoMapa + 140],
+      [PASO_X - 50, -140],
+      [ultima * PASO_X + ANCHO_CARD + 60, abajo + 70],
     ];
   }, [cuatsExtra, altoMapa]);
+
+  // Las tarjetas tampoco se pueden arrastrar fuera de esa zona
+  const limiteTarjetas = useMemo(() => [
+    [PASO_X - 30, 0],
+    [limitesMapa[1][0] - 40, MAX_FILAS * 180],
+  ], [limitesMapa]);
 
   // Carga de cada cuatrimestre: es GRUPAL, la suma del esfuerzo de todas sus materias
   // (aprobadas o no). Una materia difícil pesa más que una fácil (peso creciente) y
@@ -1326,6 +1335,7 @@ function MapaCivil() {
 
           return {
             ...n,
+            extent: limiteTarjetas,
             zIndex: 10,
             className: `materia-card ${n.data.esHub ? 'hub' : ''} ${n.data.esElectiva ? 'electiva' : ''} ${esP ? 'personal' : ''} ${aprobadas[n.id] ? 'aprobada' : ''} ${urgentes.has(n.id) && !hoverNode && !ramaFiltro ? 'urgente' : ''} ${hClass} ${isFaded ? 'fade' : ''} ${ramaFiltro === n.data.rama ? 'highlight' : ''}`,
             style: {
