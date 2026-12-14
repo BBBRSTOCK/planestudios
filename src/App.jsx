@@ -371,15 +371,16 @@ function MapaCivil() {
     return [...encontrados].sort((a, b) => a - b);
   }, [nodes]);
 
-  // Límites del mapa: a la izquierda y arriba, justo en el texto del año y el 1er cuatrimestre.
-  // A la derecha y abajo, hasta 2 cuatrimestres más allá del plan y 9 materias de alto.
+  // Límites del mapa: poco aire alrededor del año y el 1er cuatrimestre (izquierda/arriba);
+  // a la derecha hasta 2 cuatrimestres más allá del plan y abajo hasta 9 materias de alto,
+  // más un margen para poder moverse con comodidad.
   const MAX_FILAS = 9;
   const limitesMapa = useMemo(() => {
     const ultima = Math.max(CUATS + 2, ...cuatsExtra);
     const abajo = Math.min(altoMapa, MAX_FILAS * 180 + 40);
     return [
-      [PASO_X - 50, -140],
-      [ultima * PASO_X + ANCHO_CARD + 60, abajo + 70],
+      [PASO_X - 230, -300],
+      [ultima * PASO_X + ANCHO_CARD + 280, abajo + 280],
     ];
   }, [cuatsExtra, altoMapa]);
 
