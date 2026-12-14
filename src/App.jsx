@@ -150,18 +150,22 @@ function MapaCivil() {
   const [difOv, setDifOv] = useState({});                // dificultades corregidas en Gestión
   const [verCadena, setVerCadena] = useState(true);
   const { setViewport } = useReactFlow();
+  // En pantallas táctiles las tarjetas no se arrastran salvo que se active el modo mover;
+  // así el dedo sobre una tarjeta desplaza el mapa en vez de moverla sin querer.
+  const esTactil = useMemo(() => window.matchMedia('(pointer: coarse)').matches, []);
+  const [moverTarjetas, setMoverTarjetas] = useState(!esTactil);
 
   const onNodeDoubleClick = useCallback((event, node) => {
     if (String(node.id).startsWith('__')) return;
     if (node.data?.esHub) { setShowElectivas(true); return; }
-    if (node.data?.esPersonal) return;
+    if (node.data?.esPersonal || esTactil) return; // en el celular se aprueba desde el detalle
     setAprobadas(prev => {
       const nuevoEstado = { ...prev, [node.id]: !prev[node.id] };
       // Guardamos inmediatamente en el storage para no perder cambios
       localStorage.setItem('prog-v21', JSON.stringify(nuevoEstado));
       return nuevoEstado;
     });
-  }, []);
+  }, [esTactil]);
 
   // --- ELECTIVAS: agregar / quitar / editar ---
   const guardarElectivas = useCallback((next) => {
@@ -725,7 +729,8 @@ function MapaCivil() {
           box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
         }
 
-                .barra-top { position: absolute; top: 0; left: 0; right: 0; height: 56px; padding: 0 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0a0a0a; border-bottom: 1px solid #1c1c1c; }
+                .tb.activo { background: #f59e0b; color: #000; border-color: #f59e0b; }
+        .barra-top { position: absolute; top: 0; left: 0; right: 0; height: 56px; padding: 0 14px; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0a0a0a; border-bottom: 1px solid #1c1c1c; }
         .main-container .react-flow { top: 56px !important; height: calc(100% - 56px) !important; }
         .barra-grupo { display: flex; gap: 8px; }
         .tb { white-space: nowrap; flex-shrink: 0; background: #141414; color: #ddd; border: 1px solid #333; padding: 9px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 700; font-family: inherit; display: inline-flex; align-items: center; gap: 7px; transition: background .15s, border-color .15s; }
@@ -1187,6 +1192,10 @@ function MapaCivil() {
           {Object.entries(RAMAS).filter(([, r]) => !r.oculta).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}
         </select>
         <div className="barra-grupo">
+          {esTactil && (
+            <button className={`tb ${moverTarjetas ? 'activo' : ''}`} onClick={() => setMoverTarjetas(m => !m)}
+              aria-label="Mover tarjetas" title={moverTarjetas ? 'Mover tarjetas: activado (tocá para volver a desplazar el mapa)' : 'Mover tarjetas'}>✥<span className="tb-t"> Mover</span></button>
+          )}
           <button className="tb" onClick={() => setShowGestion(true)} aria-label="Gestión" title="Gestión">▤<span className="tb-t"> Gestión</span></button>
         </div>
       </div>
@@ -1311,6 +1320,7 @@ function MapaCivil() {
         nodeTypes={nodeTypes}
         minZoom={zoomMinimo}
         translateExtent={limitesMapa}
+        nodesDraggable={moverTarjetas}
         nodes={[...nodosFondo, ...nodes.map(n => {
           const isTarget = hoverNode && correlativasVisibles.some(e => e.source === hoverNode && e.target === n.id);
           const isSource = ancestors.has(n.id);
@@ -1400,11 +1410,14 @@ function MapaCivil() {
         onNodeClick={(e, n) => {
           if (String(n.id).startsWith('__')) return;
           if (n.data?.esHub) { setShowElectivas(true); setSelectedNode(null); return; }
+          // Sin mouse no hay hover: el 1er toque resalta las correlativas, el 2do abre el detalle
+          if (esTactil && hoverNode !== n.id) { setHoverNode(n.id); return; }
           setSelectedNode(n.id);
         }}
         onNodeDoubleClick={onNodeDoubleClick}        
-        onNodeMouseEnter={(_, n) => { if (!String(n.id).startsWith('__')) setHoverNode(n.id); }}
-        onNodeMouseLeave={() => setHoverNode(null)}
+        onNodeMouseEnter={(_, n) => { if (!esTactil && !String(n.id).startsWith('__')) setHoverNode(n.id); }}
+        onNodeMouseLeave={() => { if (!esTactil) setHoverNode(null); }}
+        onPaneClick={() => { if (esTactil) setHoverNode(null); }}
       >
         <Background color="#111" variant="dots" />
         <Controls />
