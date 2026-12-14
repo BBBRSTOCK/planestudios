@@ -609,7 +609,7 @@ function MapaCivil() {
           position: absolute; top: 0; left: 0; height: 100%; z-index: 1000;
           background: rgba(10,10,10,0.98); border-right: 1px solid #333;
           transform: translateX(${isOpen ? '0' : '-100%'});
-          transition: transform 0.4s ease-out; width: 320px; max-width: 90vw; padding: 30px; color: #fff; overflow-y: auto;
+          transition: transform 0.4s ease-out; width: 430px; max-width: 92vw; padding: 30px; color: #fff; overflow-y: auto;
           box-sizing: border-box; overscroll-behavior: contain;
         }
 
@@ -617,7 +617,7 @@ function MapaCivil() {
           position: absolute; top: 0; right: 0; height: 100%; z-index: 1000;
           background: #0d0d0d; border-left: 1px solid #333;
           transform: translateX(${selectedNode ? '0' : '100%'});
-          transition: transform 0.3s ease; width: 340px; max-width: 90vw; padding: 30px; color: #fff;
+          transition: transform 0.3s ease; width: 420px; max-width: 92vw; padding: 30px; color: #fff;
           box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
         }
 
@@ -1116,7 +1116,7 @@ function MapaCivil() {
               ? n.data.color
               : (ramaFiltro === n.data.rama || n.data.rama === 'ELECTIVA')
                 ? RAMAS[n.data.rama].color
-                : cuatrimestreColores[n.data.cuat - 1];
+                : '#333';
           let boxShadow = (ramaFiltro === n.data.rama) ? `0 0 40px ${RAMAS[n.data.rama].color}` : "none";
           let hClass = "";
 
@@ -1171,7 +1171,9 @@ function MapaCivil() {
               <>
                 <span className="cr-tag">{n.data.cred} Créditos</span>
                 <div className="materia-nombre">{n.data.nombre}</div>
-                <div style={{fontSize: '11px', opacity: 0.5}}>C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}</div>
+                <div style={{fontSize: '12px', fontWeight: 800, color: cuatrimestreColores[n.data.cuat - 1] || '#aaa'}}>
+                  C{n.data.cuat} • {n.data.esElectiva ? 'Electiva' : n.id}
+                </div>
                 {avisoOrden && (
                   <span className="tag-abajo tag-orden" title={`Está antes de su correlativa: ${avisoOrden.join(', ')}`}>⚠ ANTES DE SU CORRELATIVA</span>
                 )}
