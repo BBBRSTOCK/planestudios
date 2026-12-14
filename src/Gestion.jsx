@@ -201,8 +201,8 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
         </select>
         <span style={{ color: '#666', fontSize: 12 }}>{visibles.length} de {datos.length}</span>
         <div className="gs-nota">
-          Parciales, TP y dificultad son estimaciones editables: cambialas directo en la tabla.
-          La dificultad va de 1 (muy baja) a 5 (muy alta).
+          Las materias con 📄 tienen parciales, TP y final leídos de su programa; el resto es estimado.
+          Todo es editable en la tabla. La dificultad va de 1 (muy baja) a 5 (muy alta) y es una estimación.
         </div>
       </div>
 
@@ -236,6 +236,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
                     {ramas[d.rama]?.nombre}{d.categoria ? ` · ${d.categoria}` : ''}
                     {d.reqCred ? ` · requiere ${d.reqCred} créditos` : ''}
                     {electivasEnMapa[d.id] ? ' · ★ en tu mapa' : ''}
+                    {d.ev.prog ? ' · 📄 evaluación según programa' : ' · evaluación estimada'}
                   </div>
                 </td>
                 <td className="c">{d.cuat ? `C${d.cuat}` : '—'}</td>
