@@ -305,15 +305,29 @@ function MapaCivil() {
     const savedPos = JSON.parse(localStorage.getItem('pos-v21') || '{}');
     setNodes(prev => {
       const posPrevias = Object.fromEntries(prev.map(nd => [nd.id, nd.position]));
-      const usadosPorCuat = {};
+      // Las que no tienen lugar guardado (nuevas) van abajo de lo que ya haya en su columna,
+      // así nunca quedan encima de otra tarjeta.
+      const fondoPorCol = {};
+      const conocida = (m) => posPrevias[m.id] || savedPos[m.id];
+      materiasActivas.forEach(m => {
+        const p = conocida(m);
+        if (!p) return;
+        const col = Math.round(p.x / 400);
+        fondoPorCol[col] = Math.max(fondoPorCol[col] ?? 0, p.y + 180);
+      });
       return materiasActivas.map(m => {
-        const index = usadosPorCuat[m.cuat] = (usadosPorCuat[m.cuat] ?? -1) + 1;
+        let pos = conocida(m);
+        if (!pos) {
+          const y = fondoPorCol[m.cuat] ?? 0;
+          fondoPorCol[m.cuat] = y + 180;
+          pos = { x: m.cuat * 400, y };
+        }
         return {
           id: m.id,
           sourcePosition: Position.Right,
           targetPosition: Position.Left,
           data: { ...m },
-          position: posPrevias[m.id] || savedPos[m.id] || { x: m.cuat * 400, y: index * 180 },
+          position: pos,
           className: 'materia-card',
         };
       });
@@ -356,6 +370,15 @@ function MapaCivil() {
     });
     return [...encontrados].sort((a, b) => a - b);
   }, [nodes]);
+
+  // Límites del mapa al arrastrar: un poco de aire alrededor del fondo, sin perderse en el negro
+  const limitesMapa = useMemo(() => {
+    const ultima = Math.max(CUATS, ...cuatsExtra);
+    return [
+      [PASO_X - 60, -200],
+      [ultima * PASO_X + ANCHO_CARD + 180, altoMapa + 140],
+    ];
+  }, [cuatsExtra, altoMapa]);
 
   // Carga de cada cuatrimestre: es GRUPAL, la suma del esfuerzo de todas sus materias
   // (aprobadas o no). Una materia difícil pesa más que una fácil (peso creciente) y
@@ -1264,7 +1287,7 @@ function MapaCivil() {
       <ReactFlow
         nodeTypes={nodeTypes}
         minZoom={0.2}
-        translateExtent={[[PASO_X - 60, -Infinity], [Infinity, Infinity]]}
+        translateExtent={limitesMapa}
         nodes={[...nodosFondo, ...nodes.map(n => {
           const isTarget = hoverNode && correlativasVisibles.some(e => e.source === hoverNode && e.target === n.id);
           const isSource = ancestors.has(n.id);
