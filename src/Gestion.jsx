@@ -153,6 +153,20 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
         .gs-t tr:hover td { background: #101010; }
         .gs-t tr.aprobada td { opacity: .45; }
         .gs-t tr.gs-sep td { padding: 22px 8px 8px; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #d38901; border-bottom: 1px solid #d38901; background: transparent !important; }
+        @media (max-width: 760px) {
+          .gs-top { padding: 12px 14px; gap: 8px; }
+          .gs-top h1 { font-size: 16px; }
+          .gs-btn { padding: 8px 12px; font-size: 12px; }
+          .gs-resumen { flex-wrap: nowrap; overflow-x: auto; padding: 10px 14px 0; gap: 8px; }
+          .gs-card { flex: 0 0 auto; min-width: 82px; padding: 6px 12px; }
+          .gs-card b { font-size: 17px; }
+          .gs-card span { font-size: 10px; white-space: nowrap; }
+          .gs-filtros { padding: 10px 14px; gap: 8px; }
+          .gs-filtros input, .gs-filtros select { font-size: 16px; }
+          .gs-filtros input { width: 100%; }
+          .gs-filtros select { flex: 1; min-width: 0; }
+          .gs-tabla { padding: 0 14px 20px; }
+        }
         .gs-cod { color: #888; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .gs-nom { font-weight: 700; min-width: 200px; }
         .gs-sub { font-size: 11px; color: #666; font-weight: 400; }

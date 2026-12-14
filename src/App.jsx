@@ -695,6 +695,15 @@ function MapaCivil() {
         .filtro-select { display: none; background: #121212; color: #ddd; border: 1px solid #2a2a2a; border-radius: 10px; padding: 9px 12px; font-size: 13px; font-weight: 700; font-family: inherit; outline: none; }
         @media (max-width: 1500px) { .filtros-top { display: none; } .filtro-select { display: block; } }
         @media (max-width: 900px) { .tb { padding: 9px 11px; } .barra-grupo { gap: 5px; } }
+        @media (max-width: 760px) {
+          .campo, .fecha-campo, .side-panel input, .elec-panel input, .modal select { font-size: 16px; }
+          .barra-top { padding: 0 8px; gap: 6px; }
+          .tb-t { display: none; }
+          .tb { padding: 0; width: 40px; height: 40px; justify-content: center; font-size: 16px; position: relative; }
+          .tb-n { position: absolute; top: -5px; right: -5px; font-size: 10px; padding: 0 5px; }
+          .filtro-select { min-width: 0; flex: 1; max-width: 140px; font-size: 12px; padding: 9px 6px; }
+          .barra-grupo { gap: 5px; }
+        }
         .filter-btn { white-space: nowrap; border: none; padding: 6px 12px; border-radius: 8px; color: #fff; cursor: pointer; font-size: 11px; font-weight: 800; opacity: 0.4; transition: 0.2s; text-transform: uppercase; }
         .filter-btn.active { opacity: 1; transform: scale(1.05); }
 
@@ -1112,13 +1121,13 @@ function MapaCivil() {
       {/* BARRA SUPERIOR: accesos a la izquierda, filtros al centro, gestion a la derecha */}
       <div className="barra-top">
         <div className="barra-grupo">
-          <button className="tb" onClick={() => setIsOpen(true)}>☰ Progreso</button>
+          <button className="tb" onClick={() => setIsOpen(true)} aria-label="Progreso" title="Progreso">☰<span className="tb-t"> Progreso</span></button>
           <button className="tb dorado" onClick={() => { setShowElectivas(true); setSelectedNode(null); }}>
-            ★ Electivas{stats.cantidad > 0 && <span className="tb-n">{stats.cantidad}</span>}
+            ★<span className="tb-t"> Electivas</span>{stats.cantidad > 0 && <span className="tb-n">{stats.cantidad}</span>}
           </button>
-          <button className="tb verde" onClick={abrirSugerido}>✦ Sugerido</button>
+          <button className="tb verde" onClick={abrirSugerido} aria-label="Sugerido" title="Sugerido">✦<span className="tb-t"> Sugerido</span></button>
           <button className="tb celeste" onClick={() => setFormPersonal({ nombre: '', tipo: 'Trabajo', color: TIPOS_PERSONAL.Trabajo, estilo: 'relleno', cuat: 1, nota: '' })}>
-            + Personal
+            +<span className="tb-t"> Personal</span>
           </button>
         </div>
         <div className="filtros-top">
@@ -1132,7 +1141,7 @@ function MapaCivil() {
           {Object.entries(RAMAS).filter(([, r]) => !r.oculta).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}
         </select>
         <div className="barra-grupo">
-          <button className="tb" onClick={() => setShowGestion(true)}>Gestión</button>
+          <button className="tb" onClick={() => setShowGestion(true)} aria-label="Gestión" title="Gestión">▤<span className="tb-t"> Gestión</span></button>
         </div>
       </div>
 
