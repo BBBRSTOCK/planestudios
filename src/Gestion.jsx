@@ -33,7 +33,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
   const nombrePorId = useMemo(() => Object.fromEntries(filas.map(f => [f.id, f.nombre])), [filas]);
 
   const datos = useMemo(() => filas.map(f => {
-    const ev = { p: 0, tp: 0, f: false, pro: false, ...(f.ev || {}), ...(evOv[f.id] || {}) };
+    const ev = { p: 0, tp: 0, f: false, pro: false, lab: 0, ...(f.ev || {}), ...(evOv[f.id] || {}) };
     const dif = difOv[f.id] || dificultadBase[f.id] || DIFICULTAD_POR_DEFECTO;
     const ok = f.corr.every(c => aprobadas[c]) && (!f.reqCred || creditos >= f.reqCred);
     const est = aprobadas[f.id] ? 'aprobada' : ok ? 'disponible' : 'bloqueada';
@@ -49,7 +49,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
     const q = normalizar(busqueda.trim());
     const valor = {
       id: d => d.id, nombre: d => d.nombre, cuat: d => d.cuat ?? 99, cred: d => d.cred,
-      p: d => d.ev.p, tp: d => d.ev.tp, f: d => +d.ev.f, pro: d => +d.ev.pro,
+      p: d => d.ev.p, tp: d => d.ev.tp, lab: d => d.ev.lab, f: d => +d.ev.f, pro: d => +d.ev.pro,
       dc: d => d.dif[0], da: d => d.dif[1], est: d => d.est,
     }[orden.col];
     return datos
@@ -71,6 +71,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
       pendientes: pendientes.length,
       parciales: pendientes.reduce((a, d) => a + d.ev.p, 0),
       tps: pendientes.reduce((a, d) => a + d.ev.tp, 0),
+      labs: pendientes.reduce((a, d) => a + d.ev.lab, 0),
       finales: pendientes.filter(d => d.ev.f).length,
     };
   }, [datos, electivasEnMapa]);
@@ -97,10 +98,10 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
   };
 
   const exportar = () => {
-    const cab = ['Código', 'Materia', 'Tipo', 'Cuatrimestre', 'Créditos', 'Correlativas', 'Parciales', 'TP',
+    const cab = ['Código', 'Materia', 'Tipo', 'Cuatrimestre', 'Créditos', 'Correlativas', 'Parciales', 'TP', 'Horas de laboratorio',
       'Final', 'Promocionable', 'Dif. contenidos', 'Dif. aprobar', 'Estado'];
     const lineas = visibles.map(d => [
-      d.id, d.nombre, d.tipo, d.cuat ?? '', d.cred, d.corr.join(' '), d.ev.p, d.ev.tp,
+      d.id, d.nombre, d.tipo, d.cuat ?? '', d.cred, d.corr.join(' '), d.ev.p, d.ev.tp, d.ev.lab,
       d.ev.f ? 'Sí' : 'No', d.ev.pro ? 'Sí' : 'No', d.dif[0], d.dif[1], ESTADOS[d.est].texto,
     ].map(csv).join(','));
     const blob = new Blob(['﻿' + [cab.map(csv).join(','), ...lineas].join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -128,21 +129,20 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
     <div className="gs">
       <style>{`
         .gs { position: fixed; inset: 0; z-index: 2000; background: #0a0a0a; color: #fff; display: flex; flex-direction: column; font-family: 'Inter', sans-serif; }
-        .gs-top { display: flex; align-items: center; gap: 14px; padding: 18px 26px; border-bottom: 1px solid #222; flex-wrap: wrap; }
-        .gs-top h1 { font-size: 20px; font-weight: 900; margin: 0; margin-right: auto; }
+        .gs-top { display: flex; align-items: center; gap: 10px; padding: 16px 26px; border-bottom: 1px solid #1c1c1c; flex-wrap: wrap; }
+        .gs-top h1 { font-size: 18px; font-weight: 700; letter-spacing: -.2px; margin: 0; margin-right: auto; }
         .gs-btn { background: #1a1a1a; color: #ddd; border: 1px solid #333; padding: 9px 16px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; }
         .gs-btn:hover { background: #222; }
-        .gs-btn.dorado { background: #d38901; color: #000; border: none; }
+        .gs-btn.dorado { background: #fff; color: #000; border: none; }
         .gs-resumen { display: flex; gap: 10px; padding: 14px 26px 0; flex-wrap: wrap; }
-        .gs-card { background: #121212; border: 1px solid #222; border-radius: 10px; padding: 10px 16px; min-width: 120px; }
-        .gs-card b { display: block; font-size: 22px; }
+        .gs-card { background: transparent; border: 1px solid #1c1c1c; border-radius: 10px; padding: 8px 16px; min-width: 96px; }
+        .gs-card b { display: block; font-size: 20px; font-weight: 700; }
         .gs-card span { font-size: 11px; color: #777; text-transform: uppercase; letter-spacing: .5px; }
         .gs-filtros { display: flex; gap: 10px; padding: 14px 26px; flex-wrap: wrap; align-items: center; }
         .gs-filtros input, .gs-filtros select { background: #151515; color: #fff; border: 1px solid #333; border-radius: 8px; padding: 9px 12px; font-size: 13px; outline: none; }
         .gs-filtros input { width: 240px; }
         .gs-filtros input:focus, .gs-filtros select:focus { border-color: #d38901; }
-        .gs-nota { margin-left: auto; font-size: 11px; color: #555; max-width: 380px; line-height: 1.4; }
-        .gs-tabla { flex: 1; overflow: auto; padding: 0 26px 26px; }
+                .gs-tabla { flex: 1; overflow: auto; padding: 0 26px 26px; }
         table.gs-t { border-collapse: collapse; width: 100%; font-size: 13px; }
         .gs-t th { position: sticky; top: 0; background: #0a0a0a; text-align: left; font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: .5px; padding: 10px 8px; cursor: pointer; white-space: nowrap; border-bottom: 1px solid #2a2a2a; user-select: none; }
         .gs-t th:hover { color: #d38901; }
@@ -170,18 +170,19 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
       `}</style>
 
       <div className="gs-top">
-        <h1>📋 GESTIÓN DEL PLAN · Ingeniería Civil C23</h1>
-        <button className="gs-btn" onClick={exportar}>⬇ Exportar CSV</button>
-        <button className="gs-btn dorado" onClick={onClose}>✕ Volver al mapa</button>
+        <h1>Gestión</h1>
+        <button className="gs-btn" onClick={exportar}>Exportar CSV</button>
+        <button className="gs-btn dorado" onClick={onClose}>Volver al mapa</button>
       </div>
 
       <div className="gs-resumen">
         <div className="gs-card"><b>{resumen.aprobadas}</b><span>Aprobadas</span></div>
-        <div className="gs-card"><b>{resumen.disponibles}</b><span>Para cursar ahora</span></div>
+        <div className="gs-card"><b>{resumen.disponibles}</b><span>Disponibles</span></div>
         <div className="gs-card"><b>{resumen.pendientes}</b><span>Pendientes</span></div>
-        <div className="gs-card"><b>{resumen.parciales}</b><span>Parciales por delante</span></div>
-        <div className="gs-card"><b>{resumen.tps}</b><span>TP por delante</span></div>
-        <div className="gs-card"><b>{resumen.finales}</b><span>Finales por delante</span></div>
+        <div className="gs-card"><b>{resumen.parciales}</b><span>Parciales</span></div>
+        <div className="gs-card"><b>{resumen.tps}</b><span>TP</span></div>
+        <div className="gs-card"><b>{resumen.labs}</b><span>Lab. (hs)</span></div>
+        <div className="gs-card"><b>{resumen.finales}</b><span>Finales</span></div>
       </div>
 
       <div className="gs-filtros">
@@ -200,10 +201,6 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
           {Object.entries(ESTADOS).map(([k, e]) => <option key={k} value={k}>{e.texto}</option>)}
         </select>
         <span style={{ color: '#666', fontSize: 12 }}>{visibles.length} de {datos.length}</span>
-        <div className="gs-nota">
-          Las materias con 📄 tienen parciales, TP y final leídos de su programa; el resto es estimado.
-          Todo es editable en la tabla. La dificultad va de 1 (muy baja) a 5 (muy alta) y es una estimación.
-        </div>
       </div>
 
       <div className="gs-tabla">
@@ -217,6 +214,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
               <th>Correlativas</th>
               <Th col="p" centro>Parciales</Th>
               <Th col="tp" centro>TP</Th>
+              <Th col="lab" centro>Lab. (hs)</Th>
               <Th col="f" centro>Final</Th>
               <Th col="pro" centro>Promoc.</Th>
               <Th col="dc" centro>Dif. contenidos</Th>
@@ -236,7 +234,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
                     {ramas[d.rama]?.nombre}{d.categoria ? ` · ${d.categoria}` : ''}
                     {d.reqCred ? ` · requiere ${d.reqCred} créditos` : ''}
                     {electivasEnMapa[d.id] ? ' · ★ en tu mapa' : ''}
-                    {d.ev.prog ? ' · 📄 evaluación según programa' : ' · evaluación estimada'}
+                    
                   </div>
                 </td>
                 <td className="c">{d.cuat ? `C${d.cuat}` : '—'}</td>
@@ -256,6 +254,10 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
                 <td className="c">
                   <input className="gs-num" type="number" min="0" max="50" value={d.ev.tp}
                     onChange={e => editarEv(d, 'tp', Math.max(0, Number(e.target.value) || 0))} />
+                </td>
+                <td className="c">
+                  <input className="gs-num" type="number" min="0" max="200" value={d.ev.lab}
+                    onChange={e => editarEv(d, 'lab', Math.max(0, Number(e.target.value) || 0))} />
                 </td>
                 <td className="c">
                   <button className={`gs-sino ${d.ev.f ? 'on' : ''}`} onClick={() => editarEv(d, 'f', !d.ev.f)}>{d.ev.f ? 'Sí' : 'No'}</button>
