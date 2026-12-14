@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Fragment, useMemo, useState } from 'react';
 import { dificultadBase, DIFICULTAD_POR_DEFECTO } from './data/dificultad.js';
 import { estadoVenc, textoCorto } from './vencimiento.js';
 
@@ -56,6 +56,8 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
       .filter(d => (!q || normalizar(`${d.id} ${d.nombre}`).includes(q))
         && (!tipo || d.tipo === tipo) && (!rama || d.rama === rama) && (!estado || d.est === estado))
       .sort((a, b) => {
+        // Siempre primero las de la carrera y después las electivas; el orden elegido rige dentro de cada grupo
+        if (a.tipo !== b.tipo) return a.tipo === 'Obligatoria' ? -1 : 1;
         const x = valor(a), y = valor(b);
         const r = x < y ? -1 : x > y ? 1 : 0;
         return (r || a.id.localeCompare(b.id)) * orden.dir;
@@ -150,6 +152,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
         .gs-t td { padding: 8px; border-bottom: 1px solid #161616; vertical-align: middle; }
         .gs-t tr:hover td { background: #101010; }
         .gs-t tr.aprobada td { opacity: .45; }
+        .gs-t tr.gs-sep td { padding: 22px 8px 8px; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #d38901; border-bottom: 1px solid #d38901; background: transparent !important; }
         .gs-cod { color: #888; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .gs-nom { font-weight: 700; min-width: 200px; }
         .gs-sub { font-size: 11px; color: #666; font-weight: 400; }
@@ -225,8 +228,12 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
             </tr>
           </thead>
           <tbody>
-            {visibles.map(d => (
-              <tr key={d.id} className={d.est === 'aprobada' ? 'aprobada' : ''}>
+            {visibles.map((d, i) => (
+              <Fragment key={d.id}>
+              {(i === 0 || visibles[i - 1].tipo !== d.tipo) && (
+                <tr className="gs-sep"><td colSpan={15}>{d.tipo === 'Obligatoria' ? 'Materias de la carrera' : 'Electivas'}</td></tr>
+              )}
+              <tr className={d.est === 'aprobada' ? 'aprobada' : ''}>
                 <td className="gs-cod">{d.id}</td>
                 <td className="gs-nom">
                   {d.nombre}
@@ -279,6 +286,7 @@ export default function Gestion({ filas, ramas, aprobadas, creditos, electivasEn
                 </td>
                 <td>{d.editada && <button className="gs-rest" title="Restaurar valores originales" onClick={() => restaurar(d.id)}>↺</button>}</td>
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>
